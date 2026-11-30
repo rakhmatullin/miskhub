@@ -68,7 +68,7 @@ def run(chromium, origin, profile):
     errors, requests = [], []
     ctx, page = start(chromium, profile, origin, errors, requests)
     page.evaluate(BRIDGE)
-    expect(page.locator("body")).to_have_attribute("data-version", "2.15")
+    expect(page.locator("body")).to_have_attribute("data-version", "2.16")
     button = page.get_by_role("button", name="Обновить реестр", exact=True)
     status = page.locator("#registryStatus")
     button.click()
@@ -145,6 +145,15 @@ def run(chromium, origin, profile):
     button.click()
     expect(status).to_have_text("Реестр обновлён. Получено замечаний: 2. Добавлено изображений: 0.")
     assert page.evaluate("attachmentRequests.at(-1)") == []
+    assert snapshot(page) == final
+
+    page.evaluate("""() => {
+        window.exonCatalog.files.push({id:'broken', name:'Повреждённый.pdf', numbers:[129]});
+        window.exonFiles.broken = {encoded:'Y29ycnVwdGVk',mime:'application/pdf'};
+    }""")
+    button.click()
+    expect(status).to_contain_text("Акт №129 · Повреждённый.pdf")
+    expect(status).to_have_class("msg bad")
     assert snapshot(page) == final
 
     bad = {**received, "encoded": "Y29ycnVwdGVk"}

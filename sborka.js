@@ -1,4 +1,4 @@
-/* v2.15 */
+/* v2.16 */
 /* MiskHub sborka — сборка акта на GitHub Pages */
 const MONTHS = ["", "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const CX = 5240000;
@@ -383,8 +383,8 @@ async function renderOpen() {
       '<button type="button" class="remark-description-toggle" aria-controls="' + descriptionId + '" aria-expanded="false" hidden>Развернуть</button></td>' +
       '<td data-photo-for="' + r.act_no + '"></td>' +
       '<td><button type="button" data-resp="' + r.act_no + '">Не назначен</button></td>' +
-      '<td><textarea class="cmt" data-cmt="' + r.act_no + '" data-field="c1" rows="2">' + esc(cc.c1 || "") + "</textarea></td>" +
-      '<td><textarea class="cmt" data-cmt="' + r.act_no + '" data-field="c2" rows="2">' + esc(cc.c2 || "") + "</textarea></td>" +
+      '<td><textarea class="cmt" data-cmt="' + r.act_no + '" data-field="c1" rows="2">\n' + esc(cc.c1 || "") + "</textarea></td>" +
+      '<td><textarea class="cmt" data-cmt="' + r.act_no + '" data-field="c2" rows="2">\n' + esc(cc.c2 || "") + "</textarea></td>" +
       '<td><button type="button" data-remark-menu="' + r.act_no + '" popovertarget="remark-row-menu" aria-controls="remark-row-menu" aria-expanded="false" aria-label="Действия замечания №' + r.act_no + '">⋯</button></td>' +
       "</tr>";
   }

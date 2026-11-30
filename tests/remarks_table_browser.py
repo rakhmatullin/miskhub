@@ -1,5 +1,6 @@
 """Verify combined columns and five-line descriptions in Chromium."""
 import functools
+import json
 import os
 import tempfile
 import threading
@@ -36,19 +37,40 @@ def run(chromium, origin, profile):
         await writer.close();
     }""", rows)
     write(page, "интеграционные.json", '{"200":205}')
+    saved_comment = "\n" + "\n".join(f"Строка {i}" for i in range(6))
+    write(page, "комментарии.json", json.dumps({"200": {"c1": saved_comment, "c2": saved_comment}}, ensure_ascii=False))
     page.locator("#pick").click()
     page.locator("#continueMigration").click()
 
     def row(n):
         return page.locator(f'tr[data-remark="{n}"]')
 
-    expect(page.locator("body")).to_have_attribute("data-version", "2.15")
+    expect(page.locator("body")).to_have_attribute("data-version", "2.16")
     headings = page.locator("#open th")
     expect(headings).to_have_count(9)
     assert headings.all_text_contents()[1:6] == ["↓Номер", "Даты", "Описание", "Фото", "Ответственный"]
     expect(row(200).locator(".num")).to_have_text("200(205)")
     expect(row(201).locator(".num")).to_have_text("201")
     expect(row(202).locator(".num")).to_have_text("202(007)")
+    comment = row(200).locator('textarea[data-field="c1"]')
+    note = row(200).locator('textarea[data-field="c2"]')
+    blank = row(201).locator('textarea[data-field="c1"]')
+    for field in (comment, note):
+        expect(field).to_have_value(saved_comment)
+        assert field.evaluate("el => el.scrollHeight === el.clientHeight")
+        assert field.bounding_box()["height"] > blank.bounding_box()["height"]
+    initial_height = comment.bounding_box()["height"]
+    comment.fill(saved_comment + "\n" + "Длинная строка с переносом по ширине поля. " * 10)
+    assert comment.bounding_box()["height"] > initial_height
+    assert comment.evaluate("el => el.scrollHeight === el.clientHeight")
+    comment.fill("Коротко")
+    assert comment.bounding_box()["height"] == blank.bounding_box()["height"]
+    comment.fill(saved_comment)
+    page.wait_for_function("""async text => {
+        const handle = await (await testDir()).getFileHandle('комментарии.json');
+        const saved = JSON.parse(await (await handle.getFile()).text());
+        return saved['200'].c1 === text;
+    }""", arg=saved_comment)
     assert row(200).locator(".remark-dates").inner_text() == "25.11.2026\n- 28.11.2026"
     assert row(202).locator(".remark-dates").inner_text() == "25.11.2026\n—"
     page.locator("#num").fill("201")
@@ -115,7 +137,7 @@ def run(chromium, origin, profile):
     assert not errors, errors
     assert not requests, requests
     ctx.close()
-    print(f"PASS: compact columns, responsive five-line descriptions, keyboard and v2.11 archive ({old_width:.0f} → {width:.0f} px)")
+    print(f"PASS: growing and shrinking comments, clamped descriptions, keyboard and v2.11 archive ({old_width:.0f} → {width:.0f} px)")
 
 
 def main():
