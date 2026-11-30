@@ -65,10 +65,10 @@
               for (const n of file.numbers) {
                 const result = await RemarkPhotos.importExon(folder, n, data, file.source);
                 added += result.count;
-                warnings.push(...result.warnings.map(text => "№" + n + " · " + text));
+                warnings.push(...result.warnings);
               }
             } catch (error) {
-              warnings.push(file.name + " · " + error.message);
+              warnings.push(RemarkPhotos.attachmentWarning(file.numbers, file.name + " · " + error.message));
             }
             if (!finished) {
               try { port.postMessage({type: "saved"}); } catch { /* The last item needs no acknowledgement. */ }

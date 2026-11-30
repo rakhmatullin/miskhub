@@ -23,7 +23,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
 });
 
 chrome.runtime.onConnectExternal.addListener(port => {
-  const withAttachments = fromHub(port.sender, "sborka.html") || fromHub(port.sender, "sborka-v2.14.html");
+  const withAttachments = ["sborka.html", "sborka-v2.14.html", "sborka-v2.15.html"].some(page => fromHub(port.sender, page));
   if (port.name !== "miskhub-remarks-refresh" || (!withAttachments && !fromHub(port.sender, "sborka-v2.13.html"))) {
     port.disconnect();
     return;
@@ -69,7 +69,8 @@ chrome.runtime.onConnectExternal.addListener(port => {
         blob = await read("file", file.id);
         if (!blob?.encoded) throw new Error("Экзон не вернул файл.");
       } catch (error) {
-        catalog.warnings.push(file.name + " · " + error.message);
+        const acts = (file.numbers.length === 1 ? "Акт " : "Акты ") + file.numbers.map(n => "№" + n).join(", ");
+        catalog.warnings.push(acts + " · " + file.name + " · " + error.message);
         continue;
       }
       const message = {type: "attachment", id: file.id, ...blob};

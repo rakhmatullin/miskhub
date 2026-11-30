@@ -1,0 +1,30 @@
+@supports (field-sizing: content) {
+  #open textarea.cmt,
+  #respEditor textarea[name="comment"] {
+    field-sizing: content;
+    resize: none;
+    overflow: hidden;
+  }
+  #respEditor textarea[name="comment"] { min-height: 4.8em; }
+}
+
+#remark-photo-preview { padding: 0; background: transparent; cursor: zoom-out; }
+#remark-photo-preview::backdrop { background: rgb(7 11 20 / 94%); }
+#remark-photo-preview[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+#remark-photo-preview .toolbar { padding: 12px; }
+.remark-photo-stage {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; gap: clamp(6px, 2vw, 18px);
+  padding: 0 12px 12px; min-height: 0;
+}
+.remark-photo-frame {
+  display: grid; place-items: center; grid-row: 1; grid-column: 2;
+  height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr);
+}
+#remark-photo-preview img, #remark-photo-preview-status { grid-area: 1 / 1; }
+#remark-photo-preview img { max-height: 100%; cursor: default; }
+.remark-photo-nav {
+  grid-row: 1; width: 44px; height: 52px; padding: 0; font-size: 32px; line-height: 1;
+}
+#remark-photo-prev { grid-column: 1; }
+#remark-photo-next { grid-column: 3; }

@@ -4,6 +4,8 @@ const RemarkPhotos = (() => {
   const imported = /^([a-f0-9]{32})-([1-9]\d*)-([1-9]\d*)$/;
   const lockName = "miskhub-remark-photos";
   const preview = $("remark-photo-preview");
+  const previous = $("remark-photo-prev");
+  const next = $("remark-photo-next");
   const picker = $("photoIn");
   let target, busy = false, syncing = 0, selection, previewUrl;
   const displays = new WeakMap();
@@ -118,8 +120,8 @@ const RemarkPhotos = (() => {
             try { await folder.removeEntry(filename); }
             catch { retained++; }
           }
-          warnings.push(file.name + " — " + error.message +
-            (retained ? " Не удалось удалить временные файлы: " + retained + "." : ""));
+          warnings.push(attachmentWarning([n], file.name + " · " + error.message +
+            (retained ? " Не удалось удалить временные файлы: " + retained + "." : "")));
           if (folder !== dirHandle) break;
         }
       }
@@ -143,6 +145,11 @@ const RemarkPhotos = (() => {
     status.classList.toggle("bad", error);
   }
 
+  function attachmentWarning(numbers, message) {
+    const label = numbers.length === 1 ? "Акт " : "Акты ";
+    return label + numbers.map(n => "№" + n).join(", ") + " · " + message;
+  }
+
   async function refresh({folder, n}) {
     if (folder !== dirHandle) return;
     const entries = index(await listEntries(folder)).get(n) || [];
@@ -163,7 +170,7 @@ const RemarkPhotos = (() => {
       await refresh(context);
       report(result.message, result.error);
     } catch (error) {
-      report(error.message, true);
+      report(attachmentWarning([context.n], error.message), true);
     } finally {
       busy = false;
       document.body.classList.remove("remark-photo-busy");
@@ -201,12 +208,18 @@ const RemarkPhotos = (() => {
     previewUrl = null;
   }
 
-  async function show(context, entry) {
+  async function show(context, entries, index) {
+    const entry = entries[index];
+    if (!entry || context.folder !== dirHandle) return;
     clearPreview();
-    selection = {context, entry};
+    selection = {context: {...context, group: entry.group}, entry, entries, index};
     const current = selection;
     const image = $("remark-photo-image");
     const status = $("remark-photo-preview-status");
+    previous.hidden = next.hidden = entries.length < 2;
+    previous.disabled = index === 0;
+    next.disabled = index === entries.length - 1;
+    image.alt = "Вложение " + (index + 1) + " из " + entries.length + " к акту №" + context.n;
     status.textContent = "Загрузка…";
     if (!preview.open) preview.showModal();
     try {
@@ -219,6 +232,12 @@ const RemarkPhotos = (() => {
     } catch {
       if (selection === current) status.textContent = "Не удалось открыть изображение.";
     }
+  }
+
+  function turnPage(delta) {
+    if (!preview.open || !selection) return;
+    const {context, entries, index} = selection;
+    show(context, entries, index + delta);
   }
 
   const visible = new IntersectionObserver(items => {
@@ -279,11 +298,11 @@ const RemarkPhotos = (() => {
       strip.className = "remark-photo-strip";
       row.append(button("+", "remark-photo-add", () => pick(context), "Добавить фото или PDF, ряд " + group), strip);
       let position = 0;
-      for (const entry of entries) {
+      for (const [index, entry] of entries.entries()) {
         if (entry.group !== group) continue;
         const tile = document.createElement("div");
         tile.className = "remark-photo-tile";
-        const view = button("", "remark-photo-view", () => show(context, entry), "Открыть фото " + (++position));
+        const view = button("", "remark-photo-view", () => show(context, entries, index), "Открыть фото " + (++position));
         const image = document.createElement("img");
         image.alt = "";
         image.decoding = "async";
@@ -315,7 +334,24 @@ const RemarkPhotos = (() => {
   $("remark-photo-image").addEventListener("error", () => {
     if (preview.open) $("remark-photo-preview-status").textContent = "Не удалось открыть изображение.";
   });
-  preview.addEventListener("close", clearPreview);
+  preview.addEventListener("close", () => { if (!preview.open) clearPreview(); });
+  previous.onclick = () => turnPage(-1);
+  next.onclick = () => turnPage(1);
+  document.addEventListener("keydown", event => {
+    if (!preview.open || event.altKey || event.ctrlKey || event.metaKey ||
+        (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    event.preventDefault();
+    turnPage(event.key === "ArrowLeft" ? -1 : 1);
+  });
+  let pressedShade = false;
+  const isShade = element => !element.closest("button, #remark-photo-image");
+  preview.addEventListener("pointerdown", event => {
+    pressedShade = event.button === 0 && isShade(event.target);
+  });
+  preview.addEventListener("click", event => {
+    if (pressedShade && isShade(event.target)) preview.close();
+    pressedShade = false;
+  });
   $("remark-photo-close").onclick = () => preview.close();
   $("remark-photo-remove").onclick = () => {
     if (selection) remove(selection.context, selection.entry);
@@ -329,5 +365,5 @@ const RemarkPhotos = (() => {
     }
   });
 
-  return {index, mount, hasSource, importExon, busy: () => Boolean(busy || syncing)};
+  return {index, mount, hasSource, importExon, attachmentWarning, busy: () => Boolean(busy || syncing)};
 })();
