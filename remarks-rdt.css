@@ -25,3 +25,12 @@
 .rdt-act-sheet img { display: block; max-width: min(100%, 32rem); max-height: 42rem; object-fit: contain; margin: .35rem auto; }
 .rdt-act-sheet table { width: 100%; border-collapse: collapse; }
 .rdt-act-sheet td { border: 1px solid #ccc; padding: .3rem; }
+.rdt-fields > .rdt-checkbox { flex-direction: row-reverse; justify-content: flex-end; align-items: center; }
+.rdt-fields .rdt-checkbox input { width: auto; }
+.rdt-history { padding-inline-start: 1.5rem; overflow-wrap: anywhere; }
+.rdt-history li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.rdt-history li p { margin: .2rem 0; }
+.rdt-person-menu > summary { list-style: none; cursor: pointer; padding: .3rem .65rem; }
+.rdt-person-menu button { display: block; }
+#remark-rdt-content > button { margin: .25rem; }
+.rdt-status.bad, .rdt-settings form > p.bad { color: var(--bad); }

@@ -23,7 +23,9 @@ chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
 });
 
 chrome.runtime.onConnectExternal.addListener(port => {
-  const withAttachments = ["sborka.html", "sborka-v2.14.html", "sborka-v2.15.html", "sborka-v2.16.html"].some(page => fromHub(port.sender, page));
+  const withPrescriptions = ["sborka.html", "sborka-v2.17.html"].some(page => fromHub(port.sender, page));
+  const withAttachments = withPrescriptions ||
+    ["sborka-v2.14.html", "sborka-v2.15.html", "sborka-v2.16.html"].some(page => fromHub(port.sender, page));
   if (port.name !== "miskhub-remarks-refresh" || (!withAttachments && !fromHub(port.sender, "sborka-v2.13.html"))) {
     port.disconnect();
     return;
@@ -92,7 +94,7 @@ chrome.runtime.onConnectExternal.addListener(port => {
     if (started || message?.type !== "refresh") return;
     started = true;
     const includeAttachments = withAttachments && [2, 3, 4].includes(message.protocol);
-    const prescriptions = message.protocol === 4 && fromHub(port.sender, "sborka.html");
+    const prescriptions = message.protocol === 4 && withPrescriptions;
     (async () => {
       send({type: "connected", protocol: prescriptions ? 4 : message.protocol === 3 ? 3 : 2});
       let settings, target;

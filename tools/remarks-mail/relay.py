@@ -94,7 +94,7 @@ def send_mail(data, pdf):
 
 class Handler(BaseHTTPRequestHandler):
     def allowed_origin(self):
-        return (self.path == "/send" and self.headers.get("Host") == f"{HOST}:{PORT}"
+        return (self.path in {"/send", "/session"} and self.headers.get("Host") == f"{HOST}:{PORT}"
                 and self.headers.get("Origin") == ORIGIN)
 
     def cors(self):
@@ -113,19 +113,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_GET(self):
+        if self.path != "/session" or not self.allowed_origin():
+            self.reply(403, error="Доступ запрещён.")
+            return
+        self.reply(200, ok=True, token=self.server.token.decode("ascii"))
+
     def do_OPTIONS(self):
-        if not self.allowed_origin() or self.headers.get("Access-Control-Request-Method") != "POST":
+        method = "GET" if self.path == "/session" else "POST"
+        if not self.allowed_origin() or self.headers.get("Access-Control-Request-Method") != method:
             self.reply(403, error="Доступ запрещён.")
             return
         self.send_response(204)
         self.cors()
-        self.send_header("Access-Control-Allow-Methods", "POST")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST")
         self.send_header("Access-Control-Allow-Headers", "X-MiskHub-Mail")
         self.end_headers()
 
     def do_POST(self):
         key = self.headers.get("X-MiskHub-Mail", "")
-        if not self.allowed_origin() or not hmac.compare_digest(key.encode(), self.server.token):
+        if self.path != "/send" or not self.allowed_origin() or not hmac.compare_digest(key.encode(), self.server.token):
             self.reply(403, error="Код подключения устарел. Скопируйте новый код из помощника.")
             return
         try:

@@ -81,7 +81,10 @@ const RemarksUI = (() => {
       return (sortDesc ? -1 : 1) * (Number(a.dataset.remark) - Number(b.dataset.remark));
     });
     if (ordered.some((row, i) => row !== rows[i])) tbody.append(...ordered);
-    get("respNoRows").hidden = rows.some(row => !row.hidden);
+    const visible = rows.filter(row => !row.hidden).length;
+    get("respNoRows").hidden = visible > 0;
+    const count = get("remark-open-count");
+    if (count) count.textContent = "Незакрытые акты · " + visible;
     updateSelection();
     if (deselected) syncNumberInput();
   }
@@ -159,6 +162,8 @@ const RemarksUI = (() => {
     const cards = get("respCards"), open = new Set([...cards.querySelectorAll("details[open]")].map(d => d.dataset.person));
     cards.replaceChildren();
     if (!RemarksStore.ready) return;
+    const hasContractorActions = typeof RemarkRdtUI !== "undefined" && Boolean(RemarkRdtUI.personActions);
+    const openNumbers = new Set(openRows.map(row => row.act_no));
     const byPerson = new Map();
     for (const [n, id] of Object.entries(RemarksStore.assignments)) {
       if (!byPerson.has(id)) byPerson.set(id, []);
@@ -168,14 +173,15 @@ const RemarksUI = (() => {
     for (const [i, p] of people.entries()) {
       if (!matches(p, get("respSearch").value)) continue;
       const links = byPerson.get(p.id) || [];
+      const visibleLinks = hasContractorActions ? links.filter(n => openNumbers.has(n)).sort((a, b) => a - b) : links;
       const details = document.createElement("details");
       details.dataset.person = p.id;
       details.open = open.has(p.id);
       const summary = document.createElement("summary");
-      summary.append(text("strong", label(p)), text("span", (p.organization && p.name ? p.name + " · " : "") + "Замечаний: " + links.length));
+      summary.append(text("strong", label(p)), text("span", (p.organization && p.name ? p.name + " · " : "") + (hasContractorActions ? "Незакрытых актов: " : "Замечаний: ") + visibleLinks.length));
       const notes = document.createElement("dl");
       const info = [["Организация", p.organization], ["Имя", p.name], ["Телефон", p.phone], ["Эл. почта", p.email],
-        ["Внутренний комментарий", p.comment], ["Замечания", links.join(", ")]];
+        ["Внутренний комментарий", p.comment], [hasContractorActions ? "Незакрытые акты" : "Замечания", visibleLinks.join(", ")]];
       for (const [name, value] of info) {
         if (value) notes.append(text("dt", name), text("dd", value));
       }
@@ -205,6 +211,7 @@ const RemarksUI = (() => {
           change(() => RemarksStore.archive(p.id, true));
         }
       }));
+      if (hasContractorActions) actions.append(RemarkRdtUI.personActions(p, visibleLinks));
       details.append(summary, notes, actions);
       if (typeof RemarkRdtUI !== "undefined") details.append(RemarkRdtUI.responsibleSettings(p));
       cards.append(details);

@@ -3,10 +3,16 @@
   const checkbox = $("remark-row-skp");
   const download = $("remark-row-download");
   const status = $("remark-row-status");
+  const send = $("remark-row-send");
+  const history = $("remark-row-mail-history");
   let active;
 
   function sync() {
     checkbox.disabled = download.disabled = !active || active.busy;
+    if (send) {
+      send.hidden = !active || !RemarksStore.forNumber(active.number)?.email?.trim();
+      send.disabled = history.disabled = checkbox.disabled;
+    }
   }
 
   function position() {
@@ -95,6 +101,19 @@
     const view = active.trigger.closest("tr")?.querySelector(".remark-number");
     menu.hidePopover();
     view?.click();
+  });
+
+  send?.addEventListener("click", () => {
+    if (!active || active.busy) return;
+    const {number, folder} = active;
+    menu.hidePopover();
+    RemarkRdtUI.choosePrescription(folder, number);
+  });
+  history?.addEventListener("click", () => {
+    if (!active || active.busy) return;
+    const {number, folder} = active;
+    menu.hidePopover();
+    RemarkRdtUI.showHistory(folder, {n: number});
   });
 
   checkbox.addEventListener("change", () => {

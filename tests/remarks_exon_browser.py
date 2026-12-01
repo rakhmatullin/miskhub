@@ -68,7 +68,7 @@ def run(chromium, origin, profile):
     errors, requests = [], []
     ctx, page = start(chromium, profile, origin, errors, requests)
     page.evaluate(BRIDGE)
-    expect(page.locator("body")).to_have_attribute("data-version", "2.17")
+    expect(page.locator("body")).to_have_attribute("data-version", "2.18")
     button = page.get_by_role("button", name="Обновить реестр", exact=True)
     status = page.locator("#registryStatus")
     button.click()
