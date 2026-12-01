@@ -1,16 +1,24 @@
 const RemarkRdtStore = (() => {
   const settingsFile = "настройки-рдт.json";
   const registryFile = "данные-экзон.json";
+  const historyFile = "история-отправок.json";
   const prescriptionDir = "Предписания";
   const record = value => value && typeof value === "object" && !Array.isArray(value);
   const numericKey = key => Number.isSafeInteger(Number(key)) && String(Number(key)) === key;
   const fileKey = /^[a-f0-9]{32}$/;
   const stringFields = value => record(value) && Object.values(value).every(item => typeof item === "string");
+  const historyStates = ["pending", "sent", "partial", "failed"];
   const specs = {
+    [historyFile]: {
+      empty: () => ({schemaVersion: 1, entries: []}),
+      valid: data => Array.isArray(data.entries) && data.entries.every(entry =>
+        stringFields(entry) && /^[a-f0-9-]{36}$/.test(entry.id) && numericKey(entry.number) &&
+        historyStates.includes(entry.state) && Number.isFinite(Date.parse(entry.createdAt)))
+    },
     [settingsFile]: {
       empty: () => ({schemaVersion: 1, people: {}, mail: {}}),
       valid: data => record(data.people) && Object.entries(data.people).every(([key, value]) =>
-        /^[a-f0-9-]{36}$/.test(key) && stringFields(value)) && stringFields(data.mail)
+        /^[a-f0-9-]{36}$/.test(key) && stringFields(value)) && stringFields(data.mail) && (data.common === undefined || stringFields(data.common))
     },
     [registryFile]: {
       empty: () => ({schemaVersion: 1, remarks: {}}),
@@ -63,9 +71,38 @@ const RemarkRdtStore = (() => {
     });
   }
 
-  const settings = folder => read(folder, settingsFile);
+  async function settings(folder) {
+    const data = await read(folder, settingsFile);
+    if (!data.common) {
+      // Use a prior value as the shared default only when it was consistent.
+      data.common = {};
+      for (const key of ["object", "contract", "contractDate", "issuer"]) {
+        const values = new Set(Object.values(data.people).map(person =>
+          person[key] || (key === "object" ? person.location : "")).filter(Boolean));
+        if (values.size === 1) data.common[key] = [...values][0];
+      }
+    }
+    return data;
+  }
   const registry = folder => read(folder, registryFile);
   const saveSettings = (folder, change) => edit(folder, settingsFile, change);
+  const history = async folder => (await read(folder, historyFile)).entries;
+
+  async function beginDispatch(folder, details) {
+    return edit(folder, historyFile, data => {
+      const id = crypto.randomUUID();
+      data.entries.push({...details, id, state: "pending", createdAt: new Date().toISOString()});
+      return id;
+    });
+  }
+
+  function finishDispatch(folder, id, state, details) {
+    return edit(folder, historyFile, data => {
+      const entry = data.entries.find(item => item.id === id);
+      if (!entry) throw new Error("Запись об отправке отсутствует в журнале.");
+      Object.assign(entry, {state, details, updatedAt: new Date().toISOString()});
+    });
+  }
 
   function remark(data, n) {
     if (!numericKey(String(n))) throw new Error("Некорректный номер замечания.");
@@ -168,5 +205,6 @@ const RemarkRdtStore = (() => {
     });
   }
 
-  return {settings, registry, saveSettings, saveRegistry, prescription, present, savePrescription, key};
+  return {settings, registry, saveSettings, saveRegistry, prescription, present, savePrescription, key,
+    history, beginDispatch, finishDispatch};
 })();

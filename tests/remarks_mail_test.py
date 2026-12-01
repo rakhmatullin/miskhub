@@ -18,8 +18,8 @@ class RelayTest(unittest.TestCase):
         self.envelope = {
             "host": "smtp.example.com", "port": 587, "login": "sender@example.com", "password": "test",
             "from": "sender@example.com", "fromName": "Исполнитель", "to": ["to@example.com"],
-            "cc": ["copy@example.com"], "subject": "РДТ № 5", "body": "Текст письма.",
-            "filename": "РДТ.pdf",
+            "cc": ["copy@example.com"], "subject": "Предписание № 5", "body": "Текст письма.",
+            "filename": "Предписание.pdf",
         }
         self.pdf = b"%PDF-1.7\n"
 
@@ -35,7 +35,7 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(message["Subject"], self.envelope["subject"])
         self.assertEqual(call.kwargs["to_addrs"], ["to@example.com", "copy@example.com"])
         attachment = next(message.iter_attachments())
-        self.assertEqual(attachment.get_filename(), "РДТ.pdf")
+        self.assertEqual(attachment.get_filename(), "Предписание.pdf")
         self.assertEqual(attachment.get_payload(decode=True), self.pdf)
 
     def test_http_requires_paired_origin_and_token(self):
@@ -61,6 +61,14 @@ class RelayTest(unittest.TestCase):
                     self.assertEqual(response.status, 204)
                     self.assertEqual(response.getheader("Access-Control-Allow-Origin"), relay.ORIGIN)
                     response.read()
+                    conn.request("GET", "/session", headers={"Origin": "https://other.example"})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 403)
+                    response.read()
+                    conn.request("GET", "/session", headers={"Origin": relay.ORIGIN})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read())["token"], "fixture-token")
                     conn.request("POST", "/send", body, headers)
                     response = conn.getresponse()
                     self.assertEqual(response.status, 403)

@@ -3,7 +3,6 @@ const RemarkRdtUI = (() => {
   const heading = $("remark-rdt-title");
   const status = $("remark-rdt-status");
   const content = $("remark-rdt-content");
-  const mailSection = $("remark-rdt-mail");
   const expanded = new Set();
   let current, sending = false;
 
@@ -22,12 +21,21 @@ const RemarkRdtUI = (() => {
 
   function input([name, label, placeholder, multiline], value = "") {
     const wrapper = node("label", label);
-    const field = node(multiline ? "textarea" : "input");
+    const checkbox = multiline === "checkbox";
+    const field = node(multiline && !checkbox ? "textarea" : "input");
     field.name = name;
-    field.value = value;
-    if (placeholder) field.placeholder = placeholder;
-    if (multiline) field.rows = name === "body" ? 5 : 2;
-    if (name === "password" || name === "token") field.type = "password";
+    if (checkbox) {
+      field.type = "checkbox";
+      field.value = "on";
+      field.checked = value !== "off";
+      wrapper.className = "rdt-checkbox";
+    } else {
+      field.value = value;
+      if (placeholder) field.placeholder = placeholder;
+      if (multiline) field.rows = name === "body" ? 5 : name === "recipient" || name === "object" ? 3 : 2;
+      if (name === "password") field.type = "password";
+      if (name === "email") field.type = "email";
+    }
     field.autocomplete = "off";
     wrapper.append(field);
     return wrapper;
@@ -38,7 +46,10 @@ const RemarkRdtUI = (() => {
   }
 
   function formValues(form) {
-    return Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, ["password", "body"].includes(key) ? value : value.trim()]));
+    const values = Object.fromEntries([...new FormData(form)].map(([key, value]) =>
+      [key, ["password", "body"].includes(key) ? value : value.trim()]));
+    for (const box of form.querySelectorAll('input[type="checkbox"]')) values[box.name] = box.checked ? "on" : "off";
+    return values;
   }
 
   function setStatus(output, message, bad = false) {
@@ -69,10 +80,8 @@ const RemarkRdtUI = (() => {
       submit.disabled = true;
       try {
         await save(formValues(form));
-        for (const key of ["password", "token"]) {
-          const field = form.elements.namedItem(key);
-          if (field) field.value = "";
-        }
+        const password = form.elements.namedItem("password");
+        if (password) password.value = "";
         setStatus(output, "Сохранено.");
       } catch (error) {
         setStatus(output, error.message, true);
@@ -92,55 +101,156 @@ const RemarkRdtUI = (() => {
       if (prepared || !el.open) return;
       prepared = true;
       settingsForm(panel, [...RemarkRdtDocument.fields, ...RemarkRdtMail.personFields],
-        async () => (await RemarkRdtStore.settings(folder)).people[person.id] || {},
+        async () => {
+          const saved = (await RemarkRdtStore.settings(folder)).people[person.id] || {};
+          return {...saved, recipient: RemarkRdtDocument.recipient(person, saved)};
+        },
         values => RemarkRdtStore.saveSettings(folder, data => {
           data.people[person.id] = {...data.people[person.id], ...values};
         }), null,
-        "Данные из замечания и предписания подставляются автоматически. В полях «Кому» и «Копия» можно указать по одному адресу на строку. В теме и тексте {номер} заменяется номером замечания.");
+        "Поле «Кому» попадёт в правую часть бланка с сохранением переносов. В теме и тексте письма {номер} заменяется номером замечания.");
     }
     el.ontoggle = () => {
       if (el.open) expanded.add(person.id);
       else expanded.delete(person.id);
       prepare();
     };
-    el.append(node("summary", "РДТ и письмо"), panel);
+    el.append(node("summary", "Предписание подрядчику и письмо"), panel);
     return el;
   }
 
   function workspace(folder) {
-    mailSection.hidden = !folder;
-    $("remark-rdt-mail-details").open = false;
-    $("remark-rdt-mail-form").replaceChildren();
+    expanded.clear();
+    for (const key of ["mail", "common"]) {
+      $("remark-rdt-" + key).hidden = !folder;
+      $("remark-rdt-" + key + "-details").open = false;
+      $("remark-rdt-" + key + "-form").replaceChildren();
+    }
   }
+
+  $("remark-rdt-common-details").ontoggle = event => {
+    const host = $("remark-rdt-common-form"), folder = dirHandle;
+    if (!event.target.open || !folder || host.children.length) return;
+    settingsForm(host, RemarkRdtDocument.commonFields,
+      async () => (await RemarkRdtStore.settings(folder)).common,
+      values => RemarkRdtStore.saveSettings(folder, data => { data.common = {...data.common, ...values}; }));
+  };
 
   $("remark-rdt-mail-details").ontoggle = event => {
     const host = $("remark-rdt-mail-form"), folder = dirHandle;
     if (!event.target.open || !folder || host.children.length) return;
-    const defs = [...RemarkRdtMail.fields, ["password", "Пароль SMTP"], ["token", "Код подключения помощника"]];
-    settingsForm(host, defs, async () => {
+    settingsForm(host, RemarkRdtMail.fields, async () => {
       const values = (await RemarkRdtStore.settings(folder)).mail;
-      return {...values, port: values.port || "465"};
-    }, async ({password, token, ...values}) => {
-      if (!["465", "587"].includes(values.port)) throw new Error("Укажите SMTP-порт 465 или 587.");
-      if (token && !/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error("Проверьте код подключения помощника.");
-      await RemarkRdtStore.saveSettings(folder, data => { data.mail = {...data.mail, ...values}; });
-      await RemarkRdtMail.saveCredentials({...password && {password}, ...token && {token}}, values.host, values.login);
+      return {...values, email: values.email ?? values.login ?? ""};
+    }, async ({password, ...values}) => {
+      if (password && !values.email) throw new Error("Укажите почту отправителя.");
+      const updated = await RemarkRdtStore.saveSettings(folder, data => {
+        data.mail = {...data.mail, ...values};
+        return data.mail;
+      });
+      await RemarkRdtMail.saveCredentials(password, RemarkRdtMail.connection(updated));
     }, (form, output) => {
-      const clear = button("Удалить пароль и код из браузера", async () => {
+      const clear = button("Удалить пароль из браузера", async () => {
         try {
           await RemarkRdtMail.clearCredentials();
-          setStatus(output, "Пароль и код удалены.");
+          setStatus(output, "Пароль удалён.");
         } catch (error) { setStatus(output, error.message, true); }
       });
       form.append(clear);
       RemarkRdtMail.credentials().then(secret => {
-        const password = form.elements.namedItem("password");
-        const token = form.elements.namedItem("token");
-        if (secret.password) password.placeholder = "Сохранён в этом браузере";
-        if (secret.token) token.placeholder = "Сохранён в этом браузере";
+        if (secret.password && secret.login === form.elements.email.value) {
+          form.elements.password.placeholder = "Сохранён в этом браузере";
+        }
       }).catch(error => setStatus(output, error.message, true));
-    }, "Адреса из этих списков добавляются к письмам каждого ответственного. Вводите по одному адресу на строку. Пароль и код подключения сохраняются в этом браузере.");
+    }, "Общие адресаты и копии добавляются к письмам каждого ответственного. Указывайте один адрес на строку.");
   };
+
+  function show(title, notice = "") {
+    current?.urls.forEach(url => URL.revokeObjectURL(url));
+    const ctx = current = {urls: []};
+    heading.textContent = title;
+    content.replaceChildren();
+    setStatus(status, notice);
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    return ctx;
+  }
+
+  const alive = (ctx, folder) => current === ctx && dialog.open && folder === dirHandle;
+
+  async function showHistory(folder, {n, person} = {}) {
+    if (folder !== dirHandle || dialog.open) return;
+    const title = n === undefined ? RemarksStore.label(person) : "№" + n;
+    const ctx = show("История отправок · " + title, "Загружаем историю…");
+    try {
+      const history = (await RemarkRdtStore.history(folder)).filter(entry =>
+        n === undefined ? entry.personId === person.id : Number(entry.number) === n);
+      if (!alive(ctx, folder)) return;
+      if (!history.length) setStatus(status, "Отправок пока нет.");
+      else {
+        const labels = {sent: "Принято SMTP", partial: "Часть адресов отклонена",
+          failed: "Ошибка отправки", pending: "Нет подтверждения"};
+        const list = node("ol");
+        list.className = "rdt-history";
+        for (const item of history.reverse()) {
+          const entry = node("li");
+          const stamp = new Date(item.createdAt).toLocaleString("ru-RU");
+          entry.append(node("strong", stamp + " · №" + item.number + " · " + labels[item.state]),
+            node("p", item.subject), node("p", "Кому: " + item.to));
+          if (item.cc) entry.append(node("p", "Копия: " + item.cc));
+          if (item.details) entry.append(node("p", item.details));
+          list.append(entry);
+        }
+        content.append(list);
+        setStatus(status, "");
+      }
+    } catch (error) {
+      if (alive(ctx, folder)) setStatus(status, error.message, true);
+    }
+  }
+
+  async function choosePrescription(folder, n, from) {
+    if (!RemarksStore.forNumber(n)?.email?.trim() || folder !== dirHandle || (dialog.open && current !== from)) return;
+    const ctx = show("Отправить · №" + n, "Ищем предписания…");
+    try {
+      const rows = (await RemarkRdtStore.registry(folder)).remarks;
+      if (!alive(ctx, folder)) return;
+      const files = Object.entries(rows[n]?.files || {});
+      if (files.length === 1) return preview("mail", n, folder, files[0][0], ctx);
+      if (!files.length) {
+        setStatus(status, "");
+        mount(content, n, folder);
+        return;
+      }
+      for (const [id, item] of files) content.append(button(item.name, () => preview("mail", n, folder, id, ctx)));
+      setStatus(status, "Выберите предписание.");
+    } catch (error) {
+      if (alive(ctx, folder)) setStatus(status, error.message, true);
+    }
+  }
+
+  function personActions(person, numbers) {
+    const folder = dirHandle;
+    const menu = node("details");
+    menu.className = "rdt-person-menu";
+    const summary = node("summary", "⋯");
+    summary.setAttribute("aria-label", "Действия ответственного");
+    const options = node("div");
+    options.append(button("История отправок", () => {
+      menu.open = false;
+      showHistory(folder, {person});
+    }));
+    if (person.email.trim()) options.prepend(button("Отправить", () => {
+      menu.open = false;
+      if (numbers.length === 1) return choosePrescription(folder, numbers[0]);
+      if (folder !== dirHandle || dialog.open) return;
+      const ctx = show("Отправить · " + RemarksStore.label(person),
+        numbers.length ? "Выберите замечание." : "У ответственного нет незакрытых актов.");
+      for (const n of numbers) content.append(button("Замечание №" + n, () => choosePrescription(folder, n, ctx)));
+    }));
+    menu.append(summary, options);
+    return menu;
+  }
 
   function objectUrl(ctx, blob) {
     const url = URL.createObjectURL(blob);
@@ -148,23 +258,19 @@ const RemarkRdtUI = (() => {
     return url;
   }
 
-  async function preview(kind, n, folder, id) {
-    if (folder !== dirHandle || dialog.open) return;
-    const ctx = current = {urls: []};
-    heading.textContent = (kind === "act" ? "Предпросмотр акта" : "Предпросмотр письма и файла") + " · №" + n;
-    content.replaceChildren();
-    setStatus(status, "Подготавливаем документ…");
-    dialog.showModal();
-    dialog.scrollTop = 0;
-    const alive = () => current === ctx && dialog.open && folder === dirHandle;
+  async function preview(kind, n, folder, id, from) {
+    if (folder !== dirHandle || (dialog.open && current !== from)) return;
+    const ctx = show((kind === "act" ? "Предпросмотр акта" : "Предпросмотр письма и файла") + " · №" + n,
+      "Подготавливаем документ…");
+    const stillOpen = () => alive(ctx, folder);
     try {
       if (kind === "act") {
         const doc = await makeAct(n, folder);
-        if (!alive()) return;
+        if (!stillOpen()) return;
         const page = node("article");
         page.className = "rdt-act-sheet";
         await RemarkRdtDocument.renderAct(doc, page, ctx.urls);
-        if (!alive()) {
+        if (!stillOpen()) {
           ctx.urls.forEach(url => URL.revokeObjectURL(url));
           return;
         }
@@ -178,14 +284,14 @@ const RemarkRdtUI = (() => {
         const row = registry.remarks[n];
         const saved = {...row?.fields, ...Object.fromEntries(Object.entries(detail.act || {}).filter(([, value]) => value))};
         const own = settings.people[person.id] || {};
-        const values = RemarkRdtDocument.documentData(person, own, saved, row?.files[id] || {});
-        const attachment = await RemarkRdtDocument.create(n, values, saved, source);
-        if (!alive()) return;
+        const values = RemarkRdtDocument.documentData(person, own, settings.common, saved, row?.files[id] || {});
+        const attachment = await RemarkRdtDocument.create(n, values, source);
+        if (!stillOpen()) return;
         const form = node("form");
         form.className = "rdt-fields";
         formFields(form, RemarkRdtMail.personFields, RemarkRdtMail.message(n, person, own, settings.mail));
         const frame = node("iframe");
-        frame.title = "РДТ и предписание";
+        frame.title = "Предписание подрядчику";
         const blob = new Blob([attachment.bytes], {type: "application/pdf"});
         frame.src = objectUrl(ctx, blob);
         const actions = node("div");
@@ -193,28 +299,50 @@ const RemarkRdtUI = (() => {
         const send = node("button", "Отправить письмо");
         send.type = "submit";
         send.className = "primary";
-        const download = button("Скачать РДТ с предписанием", () => downloadFile(blob, attachment.filename));
-        actions.append(download, send);
+        const download = button("Скачать предписание подрядчику", () => downloadFile(blob, attachment.filename));
+        actions.append(download);
+        if (person.email?.trim()) actions.append(send);
         form.onsubmit = async event => {
           event.preventDefault();
-          if (!alive() || sending || send.disabled) return;
+          if (!stillOpen() || sending || send.disabled || !person.email?.trim()) return;
           const mail = formValues(form);
           if (!mail.subject || !mail.to) {
             setStatus(status, "Заполните тему и хотя бы одного адресата.", true);
+            return;
+          }
+          if (RemarksStore.forNumber(n)?.id !== person.id) {
+            setStatus(status, "Ответственный изменился. Откройте предпросмотр заново.", true);
             return;
           }
           if (!confirm("Отправить письмо «" + mail.subject + "» указанным адресатам?")) return;
           sending = true;
           send.disabled = $("remark-rdt-close").disabled = true;
           setStatus(status, "Отправляем письмо…");
+          let accepted = false;
           try {
-            const rejected = await RemarkRdtMail.send(settings.mail, mail, attachment);
-            setStatus(status, rejected.length ? "Письмо отправлено. SMTP отклонил адреса: " + rejected.join(", ") :
-              "Письмо принято сервером SMTP.", Boolean(rejected.length));
+            await navigator.locks.request("miskhub-prescription-mail-" + n, {ifAvailable: true}, async lock => {
+              if (!lock) throw new Error("По этому замечанию уже выполняется отправка.");
+              const {to, cc} = RemarkRdtMail.recipients(mail);
+              const entry = await RemarkRdtStore.beginDispatch(folder, {
+                personId: person.id, number: String(n), filename: attachment.filename,
+                source: id, subject: mail.subject, to: to.join(", "), cc: cc.join(", ")
+              });
+              let rejected;
+              try {
+                rejected = await RemarkRdtMail.send(settings.mail, mail, attachment);
+              } catch (error) {
+                await RemarkRdtStore.finishDispatch(folder, entry, error.deliveryUnknown ? "pending" : "failed", error.message);
+                throw error;
+              }
+              accepted = true;
+              const note = rejected.length ? "SMTP отклонил адреса: " + rejected.join(", ") : "";
+              await RemarkRdtStore.finishDispatch(folder, entry, rejected.length ? "partial" : "sent", note);
+              setStatus(status, note || "Письмо принято сервером SMTP.", Boolean(note));
+            });
             send.textContent = "Отправлено";
           } catch (error) {
-            setStatus(status, error.message, true);
-            send.disabled = false;
+            setStatus(status, accepted ? "SMTP принял письмо. Не удалось обновить историю: " + error.message : error.message, true);
+            send.disabled = accepted || Boolean(error.deliveryUnknown);
           } finally {
             $("remark-rdt-close").disabled = sending = false;
           }
@@ -224,13 +352,19 @@ const RemarkRdtUI = (() => {
       }
       setStatus(status, "");
     } catch (error) {
-      if (alive()) setStatus(status, error.name === "NotFoundError" ? "Файл предписания отсутствует. Добавьте PDF или обновите реестр." :
+      if (stillOpen()) setStatus(status, error.name === "NotFoundError" ? "Файл предписания отсутствует. Добавьте PDF или обновите реестр." :
         error.message, true);
     }
   }
 
   $("remark-rdt-close").onclick = () => { if (!sending) dialog.close(); };
   dialog.addEventListener("cancel", event => { if (sending) event.preventDefault(); });
+  window.addEventListener("beforeunload", event => {
+    if (sending) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
     current?.urls.forEach(url => URL.revokeObjectURL(url));
@@ -258,8 +392,8 @@ const RemarkRdtUI = (() => {
           const menu = node("details");
           menu.className = "rdt-prescription";
           const label = node("summary", item.name);
-          menu.append(label, button("Предпросмотр акта", () => preview("act", n, folder)),
-            button("Предпросмотр письма и файла", () => preview("mail", n, folder, id)),
+          menu.append(label, button("Предпросмотр акта", () => preview("act", n, folder, null, dialog.contains(host) ? current : undefined)),
+            button("Предпросмотр письма и файла", () => preview("mail", n, folder, id, dialog.contains(host) ? current : undefined)),
             button("Скачать предписание", async () => {
               try {
                 const file = await RemarkRdtStore.prescription(folder, n, id);
@@ -291,5 +425,5 @@ const RemarkRdtUI = (() => {
     render();
   }
 
-  return {responsibleSettings, workspace, mount, preview};
+  return {responsibleSettings, workspace, mount, preview, choosePrescription, showHistory, personActions};
 })();

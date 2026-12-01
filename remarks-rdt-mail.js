@@ -1,12 +1,11 @@
 const RemarkRdtMail = (() => {
-  const url = "http://127.0.0.1:8765/send";
+  const relay = "http://127.0.0.1:8765";
   const fields = [
-    ["host", "Сервер SMTP"], ["port", "Порт SMTP", "465"], ["login", "Логин SMTP"],
-    ["from", "Адрес отправителя"], ["fromName", "Имя отправителя"],
+    ["email", "Почта отправителя"], ["password", "Пароль"],
     ["defaultTo", "Адресаты по умолчанию", "", true], ["defaultCc", "Копия по умолчанию", "", true]
   ];
   const personFields = [
-    ["to", "Кому", "", true], ["cc", "Копия", "", true],
+    ["to", "Адресаты письма", "", true], ["cc", "Копия", "", true],
     ["subject", "Тема письма"], ["body", "Текст письма", "", true]
   ];
 
@@ -26,13 +25,35 @@ const RemarkRdtMail = (() => {
 
   function message(n, person, own, defaults) {
     const substitute = input => input.replace(/\{номер\}/gu, String(n));
-    const to = addresses(defaults.defaultTo, own.to || person.email);
+    const to = addresses(defaults.defaultTo, person.email, own.to);
     const cc = addresses(defaults.defaultCc, own.cc).filter(value => !to.some(address => address.toLowerCase() === value.toLowerCase()));
     return {
       to: to.join("\n"), cc: cc.join("\n"),
       subject: substitute(own.subject || "Об устранении замечания №{номер}"),
       body: substitute(own.body || "Добрый день!\n\nНаправляем документы по устранению замечания №{номер}.")
     };
+  }
+
+  function connection(config) {
+    const login = (config.email ?? config.login ?? "").trim();
+    const domain = login.slice(login.lastIndexOf("@") + 1).toLowerCase();
+    const providers = {
+      "gmail.com": "smtp.gmail.com", "googlemail.com": "smtp.gmail.com",
+      "yandex.ru": "smtp.yandex.ru", "yandex.com": "smtp.yandex.ru", "ya.ru": "smtp.yandex.ru",
+      "outlook.com": "smtp-mail.outlook.com", "hotmail.com": "smtp-mail.outlook.com",
+      "live.com": "smtp-mail.outlook.com"
+    };
+    const legacy = config.login === login && config.host;
+    const host = legacy || Object.getOwnPropertyDescriptor(providers, domain)?.value || "smtp.mail.ru";
+    return {
+      host, login, port: legacy ? Number(config.port || 465) : host === "smtp-mail.outlook.com" ? 587 : 465,
+      from: legacy && config.from || login, fromName: legacy && config.fromName || ""
+    };
+  }
+
+  function recipients(mail) {
+    const to = addresses(mail.to);
+    return {to, cc: addresses(mail.cc).filter(value => !to.some(address => address.toLowerCase() === value.toLowerCase()))};
   }
 
   async function vault(mode, action) {
@@ -62,16 +83,14 @@ const RemarkRdtMail = (() => {
     return JSON.parse(new TextDecoder().decode(bytes));
   }
 
-  function saveCredentials(value, host, login) {
+  function saveCredentials(password, {host, login}) {
     return navigator.locks.request("miskhub-remarks-smtp", async () => {
       const key = await crypto.subtle.generateKey({name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const old = await credentials();
       const secret = {host, login, password: "", token: old.token || ""};
       if (old.host === host && old.login === login) secret.password = old.password;
-      for (const field of ["password", "token"]) {
-        if (Object.hasOwn(value, field)) secret[field] = value[field];
-      }
+      if (password) secret.password = password;
       const raw = new TextEncoder().encode(JSON.stringify(secret));
       const ciphertext = await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, raw);
       await vault("readwrite", store => store.put({key, iv, ciphertext}, "smtp"));
@@ -81,38 +100,45 @@ const RemarkRdtMail = (() => {
   const clearCredentials = () => navigator.locks.request("miskhub-remarks-smtp",
     () => vault("readwrite", store => store.delete("smtp")));
 
-  async function send(config, mail, attachment) {
-    const secret = await credentials();
-    if (!config.host || !config.login || !secret.token || !secret.password ||
-        secret.host !== config.host || secret.login !== config.login) {
-      throw new Error("Сохраните сервер, логин, пароль и код подключения в разделе «Почта для РДТ».");
+  async function request(path, options = {}) {
+    try {
+      const response = await fetch(relay + path, {
+        ...options, cache: "no-store", redirect: "error", credentials: "omit",
+        signal: AbortSignal.timeout(path === "/send" ? 90000 : 8000)
+      });
+      const reply = await response.json();
+      if (!response.ok || !reply.ok) throw new Error(reply.error || "Помощник не подтвердил запрос.");
+      return reply;
+    } catch (error) {
+      if (!["TypeError", "SyntaxError", "TimeoutError"].includes(error.name)) throw error;
+      if (path === "/send") {
+        const unknown = new Error("Нет подтверждения SMTP. Перед повторной отправкой проверьте почту.");
+        unknown.deliveryUnknown = true;
+        throw unknown;
+      }
+      throw new Error("Не удалось подключиться к локальному помощнику. Проверьте его версию, запуск и разрешение браузера на доступ к локальной сети.");
     }
-    const to = addresses(mail.to), cc = addresses(mail.cc)
-      .filter(value => !to.some(address => address.toLowerCase() === value.toLowerCase()));
+  }
+
+  async function send(config, mail, attachment) {
+    const smtp = connection(config);
+    const secret = await credentials();
+    if (!smtp.login || !secret.password || secret.host !== smtp.host || secret.login !== smtp.login) {
+      throw new Error("Сохраните почту и пароль в разделе «Почта».");
+    }
+    const {to, cc} = recipients(mail);
     if (!to.length) throw new Error("Укажите хотя бы одного адресата.");
     if (attachment.bytes.byteLength > 35 * 1024 * 1024) throw new Error("Вложение превышает 35 МБ.");
-    const envelope = {
-      host: config.host, port: Number(config.port || 465), login: config.login,
-      password: secret.password, from: config.from || config.login, fromName: config.fromName || "",
-      to, cc, subject: mail.subject, body: mail.body, filename: attachment.filename
-    };
+    const envelope = {...smtp, password: secret.password,
+      to, cc, subject: mail.subject, body: mail.body, filename: attachment.filename};
     const form = new FormData();
     form.append("envelope", new Blob([JSON.stringify(envelope)], {type: "application/json"}));
-    form.append("pdf", new Blob([attachment.bytes], {type: "application/pdf"}), "rdt.pdf");
-    let response;
-    try {
-      response = await fetch(url, {
-        method: "POST", headers: {"X-MiskHub-Mail": secret.token}, body: form,
-        redirect: "error", credentials: "omit", signal: AbortSignal.timeout(90000)
-      });
-    } catch (error) {
-      throw new Error(error.name === "TimeoutError" ? "Нет подтверждения SMTP. Перед повторной отправкой проверьте почту." :
-        "Локальный помощник недоступен. Проверьте запуск и разрешение браузера на доступ к локальной сети.");
-    }
-    const reply = await response.json();
-    if (!response.ok || !reply.ok) throw new Error(reply.error || "SMTP не подтвердил отправку.");
+    form.append("pdf", new Blob([attachment.bytes], {type: "application/pdf"}), "prescription.pdf");
+    const session = await request("/session");
+    if (!/^[A-Za-z0-9_-]{32,128}$/.test(session.token)) throw new Error("Обновите локальный помощник.");
+    const reply = await request("/send", {method: "POST", headers: {"X-MiskHub-Mail": session.token}, body: form});
     return reply.rejected || [];
   }
 
-  return {fields, personFields, message, credentials, saveCredentials, clearCredentials, send};
+  return {fields, personFields, message, recipients, connection, credentials, saveCredentials, clearCredentials, send};
 })();

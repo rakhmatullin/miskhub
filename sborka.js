@@ -1,4 +1,4 @@
-/* v2.17 */
+/* v2.18 */
 /* MiskHub sborka — сборка акта на GitHub Pages */
 const MONTHS = ["", "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const CX = 5240000;
@@ -362,7 +362,7 @@ async function renderOpen() {
   if (!host) return;
   if (!dirHandle) { host.innerHTML = ""; return; }
   if (!openRows.length) {
-    host.innerHTML = '<section class="tape-wrap"><div class="open-head"><strong>Незакрытые акты</strong><span class="kicker">' +
+    host.innerHTML = '<section class="tape-wrap"><div class="open-head"><strong id="remark-open-count">Незакрытые акты · 0</strong><span class="kicker">' +
       (dumpDate ? "выгрузка от " + dumpDate : "нет выгрузки") + '</span></div><p class="kicker">Нет строк «К устранению».</p></section>';
     return;
   }
@@ -390,7 +390,7 @@ async function renderOpen() {
   }
   if (folder !== dirHandle || version !== renderVersion) return;
   host.innerHTML =
-    '<section class="tape-wrap"><div class="open-head"><strong>Незакрытые акты · ' + openRows.length + '</strong>' +
+    '<section class="tape-wrap"><div class="open-head"><strong id="remark-open-count">Незакрытые акты · ' + openRows.length + '</strong>' +
     '<span class="kicker">выгрузка от ' + esc(dumpDate || "—") + '</span></div>' +
     RemarksUI.toolbar + '<div class="remarks-scroll"><table class="table remarks-table"><thead><tr><th style="width:28px"><input type="checkbox" id="selAll" title="выбрать все"></th><th class="remark-number-col"><button id="sortBtn" type="button" style="background:transparent;border:0;color:inherit;cursor:pointer;font:inherit;padding:0 2px 0 0;vertical-align:middle">' + (sortDesc ? '\u2193' : '\u2191') + '</button>Номер</th><th class="remark-dates">Даты</th><th>Описание</th><th class="remark-photos-col">Фото</th><th class="remark-person-col">Ответственный</th>' +
     '<th class="remark-comment-col"><input class="colname" data-col="c1" value="' + esc((colNames && colNames.c1) || 'Комментарий') + '" style="width:110px;background:transparent;border:0;color:inherit;font:inherit" title="название столбца"></th>' +
