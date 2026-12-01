@@ -17,15 +17,10 @@
     }
     const anchor = active.trigger.getBoundingClientRect();
     const viewport = document.documentElement;
-    if (anchor.bottom <= 0 || anchor.top >= viewport.clientHeight ||
-        anchor.right <= 0 || anchor.left >= viewport.clientWidth) {
-      menu.hidePopover();
-      return;
-    }
     const left = Math.max(8, Math.min(anchor.right - menu.offsetWidth, viewport.clientWidth - menu.offsetWidth - 8));
-    const top = anchor.bottom + menu.offsetHeight + 8 <= viewport.clientHeight
-      ? anchor.bottom + 4
-      : Math.max(8, anchor.top - menu.offsetHeight - 4);
+    const availableBottom = viewport.clientHeight - menu.offsetHeight - 8;
+    const preferredTop = anchor.bottom + 4 <= availableBottom ? anchor.bottom + 4 : anchor.top - menu.offsetHeight - 4;
+    const top = Math.max(8, Math.min(preferredTop, availableBottom));
     menu.style.left = left + "px";
     menu.style.top = top + "px";
   }
@@ -88,6 +83,19 @@
       }
     }
   }
+
+  $("remark-row-act-preview")?.addEventListener("click", () => {
+    if (!active || active.busy) return;
+    const {number, folder} = active;
+    menu.hidePopover();
+    RemarkRdtUI.preview("act", number, folder);
+  });
+  $("remark-row-prescriptions")?.addEventListener("click", () => {
+    if (!active || active.busy) return;
+    const view = active.trigger.closest("tr")?.querySelector(".remark-number");
+    menu.hidePopover();
+    view?.click();
+  });
 
   checkbox.addEventListener("change", () => {
     const enabled = checkbox.checked;

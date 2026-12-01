@@ -206,6 +206,7 @@ const RemarksUI = (() => {
         }
       }));
       details.append(summary, notes, actions);
+      if (typeof RemarkRdtUI !== "undefined") details.append(RemarkRdtUI.responsibleSettings(p));
       cards.append(details);
     }
     if (!cards.children.length) cards.append(text("p", people.length ? "Никого не найдено." : "Справочник пуст."));

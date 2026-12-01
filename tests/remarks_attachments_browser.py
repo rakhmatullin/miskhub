@@ -15,7 +15,7 @@ import fitz
 from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
-from remarks_browser import Handler, ROOT, docx, dump, export, snapshot, start, write
+from remarks_browser import Handler, ROOT, docx, dump, export, snapshot, start, restore_legacy_photo_paths, write
 
 
 def bitmap(color, fmt="PNG", size=(100, 160)):
@@ -114,7 +114,7 @@ def run(chromium, origin, profile):
     put_bytes(page, "shablon-akt.docx", custom_template())
     page.locator("#pick").click()
     page.locator("#continueMigration").click()
-    expect(page.locator("body")).to_have_attribute("data-version", "2.16")
+    expect(page.locator("body")).to_have_attribute("data-version", "2.17")
     mini = page.locator('tr[data-remark="126"] [data-photo-for="126"]')
     expect(mini.locator(".remark-photo-row")).to_have_count(2)
     expect(mini.locator(".remark-photo-tile")).to_have_count(2)
@@ -206,6 +206,7 @@ def run(chromium, origin, profile):
             }""")
             page.screenshot(path=output / "attachments-ui.png")
 
+    restore_legacy_photo_paths(page)
     page.locator('.version-switch a[href="./sborka-v2.9.html"]').click()
     expect(page.locator("body")).to_have_attribute("data-version","2.9")
     expect(page.locator('tr[data-remark="126"] .mini-photos img')).to_have_count(2)

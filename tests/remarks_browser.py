@@ -74,13 +74,33 @@ def read(page, name):
 def snapshot(page):
     return page.evaluate("""async () => {
         const result = {};
-        for await (const [name, handle] of (await testDir()).entries()) {
-            const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-            result[name] = btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
+        async function scan(dir, prefix = '') {
+            for await (const [name, handle] of dir.entries()) {
+                if (handle.kind === 'directory') {
+                    await scan(handle, prefix + name + '/');
+                } else {
+                    const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+                    result[prefix + name] = btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
+                }
+            }
         }
+        await scan(await testDir());
         return result;
     }""")
 
+
+
+def restore_legacy_photo_paths(page):
+    """Versions before v2.16 need the original root paths from a workspace backup."""
+    page.evaluate("""async () => {
+        const root = await testDir();
+        const photos = await root.getDirectoryHandle("Фото");
+        for await (const [name, handle] of photos.entries()) {
+            const writer = await (await root.getFileHandle(name, {create:true})).createWritable();
+            await writer.write(await handle.getFile());
+            await writer.close();
+        }
+    }""")
 
 def dump(page, numbers, closed=()):
     page.evaluate(r"""async ([numbers, closed]) => {
@@ -122,7 +142,7 @@ def choose(page, button, query, index=0):
 def card(page, pid):
     target = page.locator(f"details[data-person='{pid}']")
     if not target.evaluate("element => element.open"):
-        target.locator("summary").click()
+        target.locator(":scope > summary").click()
     return target
 
 
@@ -177,8 +197,10 @@ def cases(chromium, origin, profile):
     page.locator("#continueMigration").click()
     expect(page.locator(".row-sel:visible")).to_have_count(len(NUMBERS))
     migrated = snapshot(page)
-    assert set(migrated) == set(before) | {PEOPLE, LINKS}
-    assert all(migrated[key] == value for key, value in before.items())
+    before_with_moved_photos = {"Фото/" + key if key in {"125_1.jpg", "125_2.jpg"} else key: value
+                                for key, value in before.items()}
+    assert set(migrated) == set(before_with_moved_photos) | {PEOPLE, LINKS}
+    assert all(migrated[key] == value for key, value in before_with_moved_photos.items())
     assert json.loads(read(page, PEOPLE))["people"] == []
     print("PASS  bytewise backup and migration from v2.8", flush=True)
 
@@ -204,7 +226,7 @@ def cases(chromium, origin, profile):
     page.locator("#respFilter").select_option("")
     page.locator("#respGroup").check()
     page.locator("#respSearch").fill("юг")
-    expect(page.locator("#respCards details")).to_have_count(1)
+    expect(page.locator("#respCards > details")).to_have_count(1)
     page.locator("#respSearch").fill("")
     for width in [1280, 390]:
         page.set_viewport_size({"width":width, "height":900})
@@ -219,7 +241,7 @@ def cases(chromium, origin, profile):
     expect(page.locator("#respEditor")).to_be_hidden()
     assert json.loads(read(page, PEOPLE))["people"][0]["comment"] == "НЕ_ПЕЧАТАТЬ"
     card(page,c).get_by_role("button", name="Выше").click()
-    expect(page.locator("#respCards details").nth(1)).to_have_attribute("data-person", c)
+    expect(page.locator("#respCards > details").nth(1)).to_have_attribute("data-person", c)
     card(page,b).get_by_role("button", name="Удалить").click()
     expect(page.locator(f"details[data-person='{b}']")).to_have_count(0)
 
@@ -258,6 +280,7 @@ def cases(chromium, origin, profile):
     expect(row(page,125)).to_contain_text("архив")
     new_docx = docx(page)
     stable = snapshot(page)
+    restore_legacy_photo_paths(page)
     page.locator('.version-switch a[href="./sborka-v2.8.html"]').click()
     expect(page.locator(".row-sel")).to_have_count(len(NUMBERS))
     assert new_docx == docx(page)

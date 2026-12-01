@@ -30,6 +30,71 @@ const RemarkPhotos = (() => {
     return result;
   }
 
+  async function entries(folder, roots) {
+    const original = (roots || await listEntries(folder)).map(entry => ({...entry, parent: folder}));
+    try {
+      const photos = await folder.getDirectoryHandle("Фото");
+      const nested = (await listEntries(photos)).map(entry => ({...entry, parent: photos}));
+      return [...original, ...nested];
+    } catch (error) {
+      if (!["NotFoundError", "TypeMismatchError"].includes(error.name)) throw error;
+      return original;
+    }
+  }
+
+  async function migrate(folder) {
+    return navigator.locks.request(lockName, async () => {
+      const old = (await listEntries(folder)).filter(entry => filenames.test(entry.name));
+      if (!old.length) return [];
+      const problems = [];
+      let photos;
+      try {
+        photos = await folder.getDirectoryHandle("Фото", {create: true});
+      } catch (error) {
+        return ["Не удалось создать папку «Фото». Исходные файлы сохранены. " + error.message];
+      }
+      for (const entry of old) {
+        try {
+          const source = await entry.handle.getFile();
+          const hash = await fileDigest(source);
+          let destination;
+          try {
+            destination = await photos.getFileHandle(entry.name);
+          } catch (error) {
+            if (error.name !== "NotFoundError") throw error;
+            destination = await photos.getFileHandle(entry.name, {create: true});
+            try {
+              const writer = await destination.createWritable();
+              try {
+                await writer.write(source);
+                await writer.close();
+              } catch (error) {
+                await writer.abort().catch(() => {});
+                throw error;
+              }
+            } catch (error) {
+              if (!(await destination.getFile()).size) await photos.removeEntry(entry.name).catch(() => {});
+              throw error;
+            }
+          }
+          if (await fileDigest(await destination.getFile()) !== hash ||
+              await fileDigest(await entry.handle.getFile()) !== hash) {
+            throw new Error("Копия отличается от исходного файла.");
+          }
+          await folder.removeEntry(entry.name);
+        } catch (error) {
+          problems.push(entry.name + " · " + error.message);
+        }
+      }
+      return problems;
+    });
+  }
+
+  async function fileDigest(file) {
+    const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    return new Uint8Array(hash).join(",");
+  }
+
   async function* convert(file, onPage) {
     if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
       yield (await toJpeg(file)).bytes;
@@ -76,7 +141,8 @@ const RemarkPhotos = (() => {
   async function saveFiles({folder, n, group}, files, exonId = null) {
     return navigator.locks.request(lockName, async () => {
       if (folder !== dirHandle) throw new Error("Рабочая папка изменилась.");
-      const current = index(await listEntries(folder)).get(n) || [];
+      const current = index(await entries(folder)).get(n) || [];
+      const photos = await folder.getDirectoryHandle("Фото", {create: true});
       const saved = exonId ? await sourcePages(current, exonId) : [];
       if (completeSource(saved)) return {count: 0, warnings: []};
       const savedPages = new Set(saved.map(entry => entry.exon.page));
@@ -102,7 +168,7 @@ const RemarkPhotos = (() => {
             order = Math.max(order, position);
             const suffix = exonId ? [exonId, pageNumber, totalPages].join("-") : crypto.randomUUID();
             const filename = [n, group, String(position).padStart(6, "0"), suffix].join("_") + ".jpg";
-            const handle = await folder.getFileHandle(filename, {create: true});
+            const handle = await photos.getFileHandle(filename, {create: true});
             created.push(filename);
             const writer = await handle.createWritable();
             try {
@@ -117,7 +183,7 @@ const RemarkPhotos = (() => {
         } catch (error) {
           let retained = 0;
           for (const filename of created) {
-            try { await folder.removeEntry(filename); }
+            try { await photos.removeEntry(filename); }
             catch { retained++; }
           }
           warnings.push(attachmentWarning([n], file.name + " · " + error.message +
@@ -152,10 +218,10 @@ const RemarkPhotos = (() => {
 
   async function refresh({folder, n}) {
     if (folder !== dirHandle) return;
-    const entries = index(await listEntries(folder)).get(n) || [];
+    const files = index(await entries(folder)).get(n) || [];
     if (folder !== dirHandle) return;
     for (const placeholder of document.querySelectorAll('[data-photo-for="' + n + '"]')) {
-      mount(placeholder, n, entries, folder, placeholder.tagName === "TD");
+      mount(placeholder, n, files, folder, placeholder.tagName === "TD");
     }
   }
 
@@ -191,9 +257,9 @@ const RemarkPhotos = (() => {
     operate(context, async () => {
       await navigator.locks.request(lockName, async () => {
         if (context.folder !== dirHandle) throw new Error("Рабочая папка изменилась.");
-        const current = await context.folder.getFileHandle(entry.name);
+        const current = await entry.parent.getFileHandle(entry.name);
         if (!(await current.isSameEntry(entry.handle))) throw new Error("Файл изменился. Повторите открытие папки.");
-        await context.folder.removeEntry(entry.name);
+        await entry.parent.removeEntry(entry.name);
       });
       return {message: "Вложение удалено."};
     });
@@ -365,5 +431,5 @@ const RemarkPhotos = (() => {
     }
   });
 
-  return {index, mount, hasSource, importExon, attachmentWarning, busy: () => Boolean(busy || syncing)};
+  return {entries, migrate, index, mount, hasSource, importExon, attachmentWarning, busy: () => Boolean(busy || syncing)};
 })();

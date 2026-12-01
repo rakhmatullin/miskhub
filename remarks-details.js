@@ -39,6 +39,12 @@
       const extra = [["Ответственный", label + (person?.archived ? " (архив)" : "")],
         [colNames.c1, typeof comment === "string" ? comment : comment?.c1], [colNames.c2, comment?.c2]];
       renderRemarkInfo(content, detail, extra);
+      if (typeof RemarkRdtUI !== "undefined") {
+        const prescriptions = document.createElement("section");
+        prescriptions.className = "tape-wrap rdt-prescriptions";
+        content.append(prescriptions);
+        RemarkRdtUI.mount(prescriptions, n, showing.folder);
+      }
       if (detail.exonUrl) {
         link.href = detail.exonUrl;
         link.hidden = false;

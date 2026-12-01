@@ -23,7 +23,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
 });
 
 chrome.runtime.onConnectExternal.addListener(port => {
-  const withAttachments = ["sborka.html", "sborka-v2.14.html", "sborka-v2.15.html"].some(page => fromHub(port.sender, page));
+  const withAttachments = ["sborka.html", "sborka-v2.14.html", "sborka-v2.15.html", "sborka-v2.16.html"].some(page => fromHub(port.sender, page));
   if (port.name !== "miskhub-remarks-refresh" || (!withAttachments && !fromHub(port.sender, "sborka-v2.13.html"))) {
     port.disconnect();
     return;
@@ -49,15 +49,15 @@ chrome.runtime.onConnectExternal.addListener(port => {
     });
   }
 
-  async function importWorkbook(workbook, {project, read}, announce) {
+  async function importWorkbook(workbook, {project, read}, announce, prescriptions) {
     const wanted = await ask({type: "workbook", workbook}, "plan");
     if (!Array.isArray(wanted.numbers) || !Array.isArray(wanted.open) ||
         !wanted.numbers.every(Number.isSafeInteger) || !wanted.open.every(Number.isSafeInteger)) {
       throw new Error("«Замечания» не передали список актов для обновления.");
     }
-    const catalog = await ExonRemarkFiles.catalog(read, wanted, announce);
-    const {integration, remarkIds, files: attachments} = catalog;
-    const request = await ask({type: "catalog", project, integration, remarkIds, files: attachments}, "files");
+    const catalog = await ExonRemarkFiles.catalog(read, wanted, announce, prescriptions);
+    const {integration, remarkIds, files: attachments, metadata} = catalog;
+    const request = await ask({type: "catalog", project, integration, remarkIds, files: attachments, metadata}, "files");
     if (!Array.isArray(request.ids)) throw new Error("«Замечания» не передали список вложений.");
     const requested = new Set(request.ids);
     const files = catalog.files.filter(file => requested.has(file.id));
@@ -91,9 +91,10 @@ chrome.runtime.onConnectExternal.addListener(port => {
     }
     if (started || message?.type !== "refresh") return;
     started = true;
-    const includeAttachments = withAttachments && [2, 3].includes(message.protocol);
+    const includeAttachments = withAttachments && [2, 3, 4].includes(message.protocol);
+    const prescriptions = message.protocol === 4 && fromHub(port.sender, "sborka.html");
     (async () => {
-      send({type: "connected", protocol: message.protocol === 3 ? 3 : 2});
+      send({type: "connected", protocol: prescriptions ? 4 : message.protocol === 3 ? 3 : 2});
       let settings, target;
       try {
         const saved = await ExonVault.restore();
@@ -119,7 +120,7 @@ chrome.runtime.onConnectExternal.addListener(port => {
         if (!lock) throw new Error("Обновление реестра уже выполняется в другой вкладке.");
         controller.signal.throwIfAborted();
         return ExonExport.run(target, settings, announce, () => {}, controller.signal, true,
-          includeAttachments ? (workbook, tab) => importWorkbook(workbook, tab, announce) : undefined);
+          includeAttachments ? (workbook, tab) => importWorkbook(workbook, tab, announce, prescriptions) : undefined);
       });
       if (includeAttachments) send({type: "complete", warnings: result});
       else send({type: "workbook", workbook: result});

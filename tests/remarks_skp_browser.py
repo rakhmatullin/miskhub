@@ -12,7 +12,7 @@ from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 from remarks_attachments_browser import bitmap, check_color, colored_pdf, put_bytes, upload
-from remarks_browser import Handler, ROOT, docx, dump, read, snapshot, start, write
+from remarks_browser import Handler, ROOT, docx, dump, read, snapshot, start, restore_legacy_photo_paths, write
 
 
 COMMENTS = "комментарии.json"
@@ -65,7 +65,7 @@ def run(chromium, origin, profile):
 
     page.locator("#pick").click()
     page.locator("#continueMigration").click()
-    expect(page.locator("body")).to_have_attribute("data-version", "2.16")
+    expect(page.locator("body")).to_have_attribute("data-version", "2.17")
     gallery = page.locator('tr[data-remark="126"] [data-photo-for="126"]')
     upload(page, gallery, 1, {"name": "first.png", "mimeType": "image/png", "buffer": bitmap(green)})
     upload(page, gallery, 2, {"name": "second.pdf", "mimeType": "application/pdf", "buffer": colored_pdf([yellow, red])})
@@ -134,6 +134,7 @@ def run(chromium, origin, profile):
     check_act(download(126, ACT), [[red, green, blue, yellow, red]])
 
     page.keyboard.press("Escape")
+    restore_legacy_photo_paths(page)
     page.locator('.version-switch a[href="./sborka-v2.10.html"]').click()
     expect(page.locator("body")).to_have_attribute("data-version", "2.10")
     expect(gallery.locator(".remark-photo-tile")).to_have_count(5)
