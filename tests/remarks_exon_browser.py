@@ -33,7 +33,7 @@ BRIDGE = """() => {
                         if (!connected) return;
                         if (request.type === 'refresh') {
                             window.refreshRequests.push(request);
-                            onMessage.emit({type: 'connected', protocol: 3});
+                            onMessage.emit({type: 'connected', protocol: 4});
                             onMessage.emit({type: 'progress', text: 'Запрашиваем XLS у Экзона…'});
                             onMessage.emit(window.exonResponse);
                         } else if (request.type === 'plan') {
@@ -68,12 +68,12 @@ def run(chromium, origin, profile):
     errors, requests = [], []
     ctx, page = start(chromium, profile, origin, errors, requests)
     page.evaluate(BRIDGE)
-    expect(page.locator("body")).to_have_attribute("data-version", "2.16")
+    expect(page.locator("body")).to_have_attribute("data-version", "2.17")
     button = page.get_by_role("button", name="Обновить реестр", exact=True)
     status = page.locator("#registryStatus")
     button.click()
     expect(status).to_contain_text("Открыт «Экзон»")
-    assert page.evaluate("refreshRequests.at(-1)") == {"type": "refresh", "protocol": 3, "workspaceReady": False}
+    assert page.evaluate("refreshRequests.at(-1)") == {"type": "refresh", "protocol": 4, "workspaceReady": False}
 
     page.evaluate("window.exonResponse = {type:'folder'}")
     button.click()
@@ -111,7 +111,7 @@ def run(chromium, origin, profile):
 
     page.evaluate("workbook => window.exonResponse = {type:'workbook', workbook}", received)
     button.click()
-    expect(status).to_have_text("Реестр обновлён. Получено замечаний: 2. Добавлено изображений: 3.")
+    expect(status).to_have_text("Реестр обновлён. Получено замечаний: 2. Добавлено изображений: 3. Добавлено предписаний: 0.")
     assert page.evaluate("refreshRequests.at(-1).workspaceReady") is True
     assert page.evaluate("lastPlan") == {"type": "plan", "numbers": [126, 129], "open": [129]}
     assert page.evaluate("attachmentRequests.at(-1)") == ["photo1", "pdf1"]
@@ -143,7 +143,7 @@ def run(chromium, origin, profile):
     detail.get_by_role("button", name="Закрыть", exact=True).click()
 
     button.click()
-    expect(status).to_have_text("Реестр обновлён. Получено замечаний: 2. Добавлено изображений: 0.")
+    expect(status).to_have_text("Реестр обновлён. Получено замечаний: 2. Добавлено изображений: 0. Добавлено предписаний: 0.")
     assert page.evaluate("attachmentRequests.at(-1)") == []
     assert snapshot(page) == final
 

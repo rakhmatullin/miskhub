@@ -43,6 +43,7 @@
 
   function clearWorkspace() {
     RemarksStore.open(null);
+    if (typeof RemarkRdtUI !== "undefined") RemarkRdtUI.workspace(null);
     dirHandle = null;
     openRows = [];
     ready = false;
@@ -82,22 +83,26 @@
       }
     }
     const dump = await readOpenDump(handle);
+    let photoProblems = [];
     try {
       await RemarksStore.open(handle);
+      if (typeof RemarkRdtUI !== "undefined") photoProblems = await RemarkPhotos.migrate(handle);
       await loadWorkspace(handle, legacy, dump);
       await renderOpen();
       RemarksUI.refresh();
+      if (typeof RemarkRdtUI !== "undefined") RemarkRdtUI.workspace(handle);
     } catch (error) {
       clearWorkspace();
       throw error;
     }
     $("num").disabled = !dump.date;
     $("journalBtn").disabled = !openRows.length;
-    status.textContent = "";
+    status.textContent = photoProblems.length
+      ? "Часть фото оставлена в основной папке: " + photoProblems.join(" · ") : "";
     try {
       await remembered(handle);
     } catch {
-      status.textContent = "После перезапуска браузера выберите папку снова.";
+      status.textContent = [status.textContent, "После перезапуска браузера выберите папку снова."].filter(Boolean).join(" ");
     }
   }
 

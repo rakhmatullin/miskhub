@@ -171,7 +171,7 @@ draw();
 drawRows();
 if (scenario.catalog) {
     const tableRows = [
-        {id:'a', number:126, integrationBusNumber:605},
+        {id:'a', number:126, integrationBusNumber:605, location:'Секция 1', removalTerm:'2026-12-01'},
         {id:'b', number:127, integrationBusNumber:606},
         {id:'c', number:128, integrationBusNumber:607}
     ];
@@ -187,11 +187,25 @@ if (scenario.catalog) {
                 }));
             },
             async getByIdAndProjectId() { fixtureReads.push('detail'); throw new Error('Unexpected request'); }
+        }, documentV2:{
+            async getByRemarkId({id, projectId}) {
+                fixtureReads.push(['related', id, projectId]);
+                return id === 'a' ? [{id:23, documentType:'PRESCRIPTION', actNumber:'415', documentDate:'2026-11-10'},
+                    {id:24, documentType:'DEFECT_FIX_ACT'}] : [];
+            },
+            async getById({id, projectId}) {
+                fixtureReads.push(['document', id, projectId]);
+                return {fileAttachment:{link:'source-23', qrFileId:'qr-23', name:'Предписание.pdf'}};
+            }
         }},
-        fileService:{file:{async getBlob({id}) {
-            fixtureReads.push(['file',id]);
-            return new Blob(['fixture image'], {type:'image/png'});
-        }}}
+        fileService:{file:{
+            async getFileMeta({id}) { fixtureReads.push(['metadata',id]); return {id,signedId:'signed-23'}; },
+            async getBlob({id}) {
+                fixtureReads.push(['file',id]);
+                return id === 'signed-23' ? new Blob(['%PDF-1.7'], {type:'application/pdf'})
+                    : new Blob(['fixture image'], {type:'image/png'});
+            }
+        }}
     };
     const runtime = () => ({d9:api});
     runtime.m = {62431: function d9() {}};
@@ -380,6 +394,24 @@ async def run(chromium, profile):
         assert base64.b64decode(inventory["blob"]["encoded"]) == b"fixture image"
         tab = tabs[max(tabs)]
         assert await tab.evaluate("fixtureReads") == [["batch", ["a", "b"], "test-project"], ["file", "image1"]]
+
+        prescriptions = await tool.evaluate("""async () => {
+            const saved = await ExonVault.restore();
+            const settings = await ExonVault.load(saved.dir);
+            return ExonExport.run(ExonExport.parseLink(settings.remarksUrl), settings, () => {}, () => {},
+              new AbortController().signal, true, async (workbook, {read}) => {
+                const catalog = await ExonRemarkFiles.catalog(read, {numbers:[126,127,128], open:[126,127]}, () => {}, true);
+                const item = catalog.files.find(file => file.id === 'signed-23');
+                return {item, metadata: catalog.metadata['126'], warnings: catalog.warnings, blob: await read('file', item.id)};
+              });
+        }""")
+        assert prescriptions["item"]["prescriptions"] == {"126": {"number": "415", "date": "10.11.2026"}}
+        assert prescriptions["metadata"] == {"location": "Секция 1", "due": "01.12.2026"}
+        assert not prescriptions["warnings"]
+        assert base64.b64decode(prescriptions["blob"]["encoded"]) == b"%PDF-1.7"
+        reads = await tabs[max(tabs)].evaluate("fixtureReads")
+        assert ["metadata", "qr-23"] in reads and ["file", "signed-23"] in reads
+        assert sorted(item[1] for item in reads if item[0] == "related") == ["a", "b"]
 
         for total in (34, 125):
             case = {"total": total, "explicit": True, "preserve": True}

@@ -4,6 +4,13 @@ async function exonRemarkData(action, remarksPath, args) {
   const projectId = remarksPath.split("/")[2];
   const fileTypes = /\.(?:pdf|jpe?g|png|webp|bmp|tiff?|gif|avif)$/i;
   const validId = id => typeof id === "string" && /^[\w-]{1,128}$/.test(id);
+  const safeText = value => typeof value === "string" ? value.trim().slice(0, 10000) : "";
+  const label = value => safeText(value) || safeText(value?.name) || safeText(value?.shortName);
+  function date(value) {
+    const iso = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/.exec(String(value || ""));
+    if (iso) return [iso[3], iso[2], iso[1]].join(".");
+    return /^\d{2}\.\d{2}\.\d{4}$/.test(value) ? value : "";
+  }
   function summarize(row) {
     const n = Number(row?.number), id = String(row?.id ?? "");
     if (row?.number == null || String(row.number).trim() === "" || !Number.isSafeInteger(n) || !validId(id)) return null;
@@ -19,7 +26,16 @@ async function exonRemarkData(action, remarksPath, args) {
         }
       }
     }
-    return {id, n, integration, files: attached.length ? [...files.values()] : null};
+    const metadata = {
+      project: label(row.project) || safeText(row.projectName),
+      location: safeText(row.location),
+      authorOrg: label(row.authorUser?.organization) || safeText(row.authorUser?.organizationName),
+      authorName: safeText(row.authorUser?.fullName) || [row.authorUser?.lastName, row.authorUser?.firstName,
+        row.authorUser?.middleName].map(safeText).filter(Boolean).join(" "),
+      created: date(row.creationDate),
+      due: date(row.newRemovalTerm || row.removalTerm)
+    };
+    return {id, n, integration, metadata, files: attached.length ? [...files.values()] : null};
   }
   const summaries = rows => Array.isArray(rows) ? rows.map(summarize).filter(Boolean) : null;
 
@@ -68,6 +84,35 @@ async function exonRemarkData(action, remarksPath, args) {
     const row = summarize(await remarks.getByIdAndProjectId({projectId, id: args}));
     return row ? {...row, files: row.files || []} : null;
   }
+  if (action === "prescriptions" && validId(args)) {
+    const documents = api.skService.documentV2;
+    if (!documents?.getByRemarkId) throw new Error("Экзон не предоставил список связанных документов.");
+    const linked = await documents.getByRemarkId({projectId, id: args});
+    if (!Array.isArray(linked)) throw new Error("Экзон не вернул список связанных документов.");
+    const result = {files: [], warnings: []};
+    for (const item of linked) {
+      if (![item?.type, item?.documentType].includes("PRESCRIPTION") || !validId(String(item.id ?? ""))) continue;
+      try {
+        const doc = item.fileAttachment ? item : await documents.getById({projectId, id: item.id});
+        const original = doc?.fileAttachment;
+        const base = original?.qrFileId || original?.link;
+        if (!validId(base)) throw new Error();
+        const info = await api.fileService.file.getFileMeta({id: base});
+        const id = String(info?.signedId || info?.id || base);
+        if (!validId(id)) throw new Error();
+        const fileName = safeText(original?.name || info?.name);
+        const number = safeText(String(doc.actNumber ?? item.actNumber ?? doc.number ?? ""));
+        const file = {
+          id, name: /\.pdf$/i.test(fileName) ? fileName : "Предписание " + (number || item.id) + ".pdf",
+          prescription: true, details: {number, date: date(doc.documentDate || item.documentDate || doc.createdAt || item.createdAt)}
+        };
+        result.files.push(file);
+      } catch {
+        result.warnings.push("Предписание " + item.id + " · не удалось прочитать файл.");
+      }
+    }
+    return result;
+  }
   if (action === "file" && validId(args)) {
     const blob = await api.fileService.file.getBlob({id: args});
     if (!(blob instanceof Blob) || !blob.size) throw new Error("Экзон вернул пустой файл.");
@@ -84,13 +129,16 @@ async function exonRemarkData(action, remarksPath, args) {
 }
 
 const ExonRemarkFiles = (() => {
-  async function catalog(read, plan, announce) {
+  async function catalog(read, plan, announce, prescriptions = false) {
     const wanted = new Set(plan.numbers), opened = new Set(plan.open);
     const byNumber = new Map();
     function add(rows) {
       for (const row of rows || []) {
         if (!wanted.has(row.n)) continue;
-        byNumber.set(row.n, {...row, integration: row.integration || byNumber.get(row.n)?.integration || ""});
+        const previous = byNumber.get(row.n);
+        const metadata = Object.fromEntries(Object.entries(row.metadata || {}).filter(([, value]) => value));
+        byNumber.set(row.n, {...row, integration: row.integration || previous?.integration || "",
+          metadata: {...previous?.metadata, ...metadata}});
       }
     }
     const warnings = [];
@@ -116,7 +164,7 @@ const ExonRemarkFiles = (() => {
               warnings.push("№" + entry.n + " · вложения не получены.");
               continue;
             }
-            byNumber.set(entry.n, {...row, integration: row.integration || entry.integration});
+            add([row]);
           } catch {
             warnings.push("№" + entry.n + " · не удалось прочитать вложения.");
           }
@@ -126,19 +174,43 @@ const ExonRemarkFiles = (() => {
       }
     }
 
+    if (prescriptions) {
+      const active = [...byNumber.values()].filter(row => opened.has(row.n));
+      for (let from = 0; from < active.length; from += 4) {
+        announce("Проверяем предписания · " + Math.min(from + 4, active.length) + " / " + active.length);
+        await Promise.all(active.slice(from, from + 4).map(async row => {
+          try {
+            const result = await read("prescriptions", row.id);
+            if (!result) throw new Error();
+            row.files = [...(row.files || []), ...result.files];
+            warnings.push(...result.warnings.map(text => "Акт №" + row.n + " · " + text));
+          } catch {
+            warnings.push("Акт №" + row.n + " · не удалось проверить предписания в Экзоне.");
+          }
+        }));
+      }
+    }
+
     const files = new Map();
+    const metadata = {};
     const integration = {};
     const remarkIds = {};
     for (const row of byNumber.values()) {
       remarkIds[row.n] = row.id;
+      if (prescriptions) metadata[row.n] = row.metadata || {};
       if (row.integration && row.integration.length <= 120) integration[row.n] = row.integration;
       if (!opened.has(row.n)) continue;
       for (const file of row.files || []) {
-        if (!files.has(file.id)) files.set(file.id, {...file, numbers: []});
-        files.get(file.id).numbers.push(row.n);
+        const numberFiles = files.get(file.id) || {...file, numbers: [], prescriptions: {}};
+        if (!numberFiles.numbers.includes(row.n)) numberFiles.numbers.push(row.n);
+        if (prescriptions && (file.prescription || /предписан.*\.pdf$/iu.test(file.name))) {
+          numberFiles.prescriptions[row.n] = file.details || {};
+        }
+        files.set(file.id, numberFiles);
       }
     }
-    return {integration, remarkIds, files: [...files.values()], warnings};
+    return {integration, remarkIds, files: [...files.values()].map(({prescriptions: targets, ...file}) =>
+      prescriptions ? {...file, prescriptions: targets} : file), warnings, ...(prescriptions ? {metadata} : {})};
   }
 
   return {catalog};

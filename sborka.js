@@ -1,4 +1,4 @@
-/* v2.16 */
+/* v2.17 */
 /* MiskHub sborka — сборка акта на GitHub Pages */
 const MONTHS = ["", "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const CX = 5240000;
@@ -127,7 +127,7 @@ async function lookup(n, folder = dirHandle, includeExonLink = false) {
   const exonUrl = includeExonLink ? await remarkExonUrl(folder, n, bytes) : "";
   return {
     ok: true, act, act_date: todayStr(), exonUrl,
-    photos: RemarkPhotos.index(entries).get(n) || [], folder,
+    photos: RemarkPhotos.index(await RemarkPhotos.entries(folder, entries)).get(n) || [], folder,
     can_build: !block, block,
   };
 }
@@ -367,7 +367,7 @@ async function renderOpen() {
     return;
   }
   const sorted = [...openRows].sort((a, b) => sortDesc ? b.act_no - a.act_no : a.act_no - b.act_no);
-  const photos = RemarkPhotos.index(await listEntries(folder));
+  const photos = RemarkPhotos.index(await RemarkPhotos.entries(folder));
   let rows = "";
   for (const r of sorted) {
     const raw = comments[String(r.act_no)];

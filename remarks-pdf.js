@@ -217,7 +217,7 @@ function summaryPages(pdf, text, rows, headings) {
 async function exportRemarksPdf(numbers, summary) {
   const folder = dirHandle;
   await RemarksStore.refresh();
-  const entries = await listEntries(folder);
+  const entries = await (RemarkPhotos.entries ? RemarkPhotos.entries(folder) : listEntries(folder));
   const photoIndex = RemarkPhotos.index(entries);
   const dump = await findDumpFile(entries);
   if (!dump) throw new Error("Нет Excel-выгрузки.");
