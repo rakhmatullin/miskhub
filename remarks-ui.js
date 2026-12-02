@@ -1,6 +1,7 @@
 const RemarksUI = (() => {
   const get = id => document.getElementById(id);
   const host = get("open"), picker = get("respPicker"), editor = get("respEditor");
+  const pickerCounts = picker.hasAttribute("data-open-counts");
   const form = get("respForm"), fields = ["organization", "name", "phone", "email", "comment"];
   const toolbar = '<div class="toolbar resp-toolbar">' +
     '<label>Ответственный <select id="respFilter"></select></label>' +
@@ -121,6 +122,15 @@ const RemarksUI = (() => {
     }
   }
 
+  function openCounts() {
+    const counts = new Map();
+    for (const n of new Set(openRows.map(row => row.act_no))) {
+      const id = RemarksStore.assignments[n];
+      if (id) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    return counts;
+  }
+
   function drawOptions() {
     const box = get("respOptions"), query = get("respPickerSearch").value;
     box.replaceChildren();
@@ -133,15 +143,30 @@ const RemarksUI = (() => {
     }
     if (!query.trim() && current.clear) box.append(button("Снять назначение", () => choose(null)));
     const people = RemarksStore.people, names = people.map(fullName);
+    const counts = pickerCounts ? openCounts() : null;
+    const unavailable = document.createDocumentFragment();
     people.forEach((p, i) => {
       if (p.archived || p.id === current.exclude || !matches(p, query)) return;
-      const option = button(names[i], () => choose(p.id));
+      const option = button(counts ? "" : names[i], () => choose(p.id));
       if (current.current === p.id) option.setAttribute("aria-current", "true");
       const details = [p.phone, p.email].filter(Boolean);
       if (names.indexOf(names[i]) !== names.lastIndexOf(names[i])) details.push("Позиция в справочнике: " + (i + 1));
-      if (details.length) option.append(text("small", details.join(" · ")));
-      box.append(option);
+      if (counts) {
+        const count = counts.get(p.id) || 0;
+        const name = text("span", names[i]);
+        if (details.length) name.append(text("small", details.join(" · ")));
+        const badge = text("span", String(count));
+        badge.className = "resp-option-count";
+        badge.title = "Незакрытые замечания";
+        option.className = "resp-picker-option";
+        option.append(name, badge);
+        option.disabled = count === 0;
+      } else if (details.length) {
+        option.append(text("small", details.join(" · ")));
+      }
+      (option.disabled ? unavailable : box).append(option);
     });
+    box.append(unavailable);
     if (!box.children.length) box.append(text("p", query ? "Никого не найдено." : "Нет доступных ответственных."));
   }
 
@@ -250,6 +275,7 @@ const RemarksUI = (() => {
     get("respAdd").disabled = get("respSearch").disabled = !RemarksStore.ready;
     drawCards();
     updateTable();
+    if (pickerCounts && picker.open) drawOptions();
   }
 
   const draft = () => Object.fromEntries(fields.map(key => [key, form.elements.namedItem(key).value.trim()]));

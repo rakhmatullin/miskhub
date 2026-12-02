@@ -12,7 +12,7 @@ import fitz
 from playwright.sync_api import expect, sync_playwright
 
 from remarks_attachments_browser import bitmap, put_bytes
-from remarks_browser import Handler, ROOT, add, choose, dump, read, row, snapshot, start, write
+from remarks_browser import Handler, ROOT, add, dump, read, seed_assignment, snapshot, start, write
 from remarks_exon_browser import BRIDGE, payload
 
 
@@ -56,9 +56,8 @@ def run(chromium, origin, profile):
     person_id = add(page, organization="Тестовый подрядчик", name="Контактный инженер",
                     phone="+7 900 111-22-33", email="person@example.com")
     another = add(page, organization="Другая организация")
-    choose(page, row(page, 126), "подрядчик")
-    choose(page, row(page, 129), "подрядчик")
-    choose(page, row(page, 130), "другая")
+    seed_assignment(page, person_id, [126, 129])
+    seed_assignment(page, another, [130])
     write(page, "настройки-рдт.json", json.dumps({
         "schemaVersion": 1, "mail": {}, "common": {"aosr": "on"},
         "people": {

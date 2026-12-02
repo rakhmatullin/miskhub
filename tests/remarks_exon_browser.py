@@ -9,7 +9,7 @@ from http.server import ThreadingHTTPServer
 from playwright.sync_api import expect, sync_playwright
 
 from remarks_attachments_browser import bitmap, colored_pdf, put_bytes
-from remarks_browser import Handler, LINKS, ROOT, add, choose, dump, export, read, row, snapshot, start, write
+from remarks_browser import Handler, LINKS, ROOT, add, dump, export, read, row, seed_assignment, snapshot, start, write
 
 
 BRIDGE = """() => {
@@ -68,7 +68,7 @@ def run(chromium, origin, profile):
     errors, requests = [], []
     ctx, page = start(chromium, profile, origin, errors, requests)
     page.evaluate(BRIDGE)
-    expect(page.locator("body")).to_have_attribute("data-version", "2.20")
+    expect(page.locator("body")).to_have_attribute("data-version", "2.21")
     button = page.get_by_role("button", name="Обновить реестр", exact=True)
     status = page.locator("#registryStatus")
     button.click()
@@ -88,7 +88,7 @@ def run(chromium, origin, profile):
     page.locator("#continueMigration").click()
     expect(page.locator("#open tr[data-remark]")).to_have_count(2)
     person = add(page, organization="ООО Тест")
-    choose(page, row(page, 126), "тест")
+    seed_assignment(page, person, [126])
     expect(row(page, 126)).to_contain_text("ООО Тест")
     before = snapshot(page)
 

@@ -42,6 +42,11 @@ button:disabled { opacity: .55; cursor: default; }
 #respOptions button { text-align: left; overflow-wrap: anywhere; }
 #respOptions small { display: block; color: var(--mute); }
 #respOptions [aria-current] { border-color: var(--acc); }
+#respOptions .resp-picker-option {
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: .75rem; align-items: start;
+}
+#respOptions .resp-option-count { font-variant-numeric: tabular-nums; text-align: right; }
+#respOptions .resp-picker-option:disabled { color: var(--mute); opacity: 1; }
 .resp-dialog label { margin-bottom: 8px; display: block; }
 .resp-dialog input, .resp-dialog textarea { width: 100%; }
 #respEditStatus { min-height: 20px; }
