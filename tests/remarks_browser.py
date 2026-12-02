@@ -139,6 +139,14 @@ def choose(page, button, query, index=0):
     expect(page.locator("#respPicker")).to_be_hidden()
 
 
+
+def seed_assignment(page, person, numbers):
+    page.evaluate("""async ([person, numbers]) => {
+        await RemarksStore.assign(numbers, person);
+        RemarksUI.refresh();
+    }""", [person, numbers])
+
+
 def card(page, pid):
     target = page.locator(f"details[data-person='{pid}']")
     if not target.evaluate("element => element.open"):
@@ -208,13 +216,41 @@ def cases(chromium, origin, profile):
     b = add(page, name=NAME)
     c = add(page, name=NAME)
     assert len({a,b,c}) == 3
-    choose(page, row(page,125), "север")
+    picker = page.locator("#respPicker")
+    options = picker.locator(".resp-picker-option")
+    counts = options.locator(".resp-option-count")
+    row(page, 125).click()
+    expect(counts).to_have_text(["0", "0", "0"])
+    expect(picker.locator(".resp-picker-option:disabled")).to_have_count(3)
+    picker.locator("[data-close]").click()
+    assert json.loads(read(page, LINKS))["assignments"] == {}
+
+    page.locator('.version-switch a[href="./sborka-v2.20.html"]').click()
+    choose(page, row(page, 125), "север")
+    choose(page, row(page, 127), "ирина", index=1)
+    page.locator('.version-switch a[href="./sborka.html"]').click()
+    row(page, 125).click()
+    expect(counts).to_have_text(["1", "1", "0"])
+    expect(options.nth(1)).to_contain_text("Позиция в справочнике: 3")
+    expect(options.nth(2)).to_contain_text("Позиция в справочнике: 2")
+    expect(options.nth(0)).to_be_enabled()
+    expect(options.nth(2)).to_be_disabled()
+    assert options.nth(2).evaluate("""element => {
+        const name = element.firstElementChild, count = element.lastElementChild;
+        return count.getBoundingClientRect().left >= name.getBoundingClientRect().right &&
+            getComputedStyle(element).color === getComputedStyle(name).color &&
+            getComputedStyle(element).color !== getComputedStyle(element.previousElementSibling).color;
+    }""")
+    picker.locator("[data-close]").click()
     expect(row(page,125)).to_contain_text("Север")
     page.locator(".row-sel[data-n='126']").check()
     page.locator(".row-sel[data-n='127']").check()
-    choose(page, page.locator("#respBulk"), "ирина", index=1)
+    choose(page, page.locator("#respBulk"), "ирина")
     expect(row(page,126)).to_contain_text(NAME)
     assert json.loads(read(page, LINKS))["assignments"] == {"125":a, "126":c, "127":c}
+    row(page, 126).click()
+    expect(counts).to_have_text(["1", "2", "0"])
+    picker.locator("[data-close]").click()
     page.locator("#respFilter").select_option(c)
     expect(page.locator(".row-sel:visible")).to_have_count(2)
     page.locator(".row-sel[data-n='127']").uncheck()
@@ -264,7 +300,7 @@ def cases(chromium, origin, profile):
     expect(card(page,a).get_by_role("button", name="В архив")).to_be_visible()
     card(page,a).get_by_role("button", name="В архив").click()
     expect(row(page,125)).to_contain_text("архив")
-    print("PASS  searchable assignment, bulk, filter, duplicates, autosave, reorder, archive, locks", flush=True)
+    print("PASS  picker counts and disabled options, searchable assignment, bulk, filter, autosave, archive, locks", flush=True)
 
     dump(page, NUMBERS, closed=[125])
     page.reload()
