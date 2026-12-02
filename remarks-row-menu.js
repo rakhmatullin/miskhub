@@ -10,7 +10,7 @@
   function sync() {
     checkbox.disabled = download.disabled = !active || active.busy;
     if (send) {
-      send.hidden = !active || !RemarksStore.forNumber(active.number)?.email?.trim();
+      send.hidden = !active?.canSend;
       send.disabled = history.disabled = checkbox.disabled;
     }
   }
@@ -57,6 +57,15 @@
     if (!menu.matches(":popover-open")) menu.showPopover({source: trigger});
     position();
     download.focus({preventScroll: true});
+    if (send) {
+      const opened = active;
+      RemarkRdtUI.canSend(opened.folder, RemarksStore.forNumber(number)).then(eligible => {
+        if (active !== opened || !menu.matches(":popover-open")) return;
+        opened.canSend = eligible;
+        sync();
+        position();
+      });
+    }
   });
   menu.addEventListener("toggle", () => {
     if (menu.matches(":popover-open") || !active) return;
@@ -104,7 +113,7 @@
   });
 
   send?.addEventListener("click", () => {
-    if (!active || active.busy) return;
+    if (!active?.canSend || active.busy) return;
     const {number, folder} = active;
     menu.hidePopover();
     RemarkRdtUI.choosePrescription(folder, number);

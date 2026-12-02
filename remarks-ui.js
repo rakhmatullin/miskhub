@@ -158,11 +158,20 @@ const RemarksUI = (() => {
     get("respPickerSearch").focus();
   }
 
+  function notesList(entries) {
+    const list = document.createElement("dl");
+    for (const [label, value] of entries) {
+      if (value) list.append(text("dt", label), text("dd", value));
+    }
+    return list;
+  }
+
   function drawCards() {
     const cards = get("respCards"), open = new Set([...cards.querySelectorAll("details[open]")].map(d => d.dataset.person));
     cards.replaceChildren();
     if (!RemarksStore.ready) return;
     const hasContractorActions = typeof RemarkRdtUI !== "undefined" && Boolean(RemarkRdtUI.personActions);
+    const groupContact = Boolean(get("respContactFields"));
     const openNumbers = new Set(openRows.map(row => row.act_no));
     const byPerson = new Map();
     for (const [n, id] of Object.entries(RemarksStore.assignments)) {
@@ -179,11 +188,18 @@ const RemarksUI = (() => {
       details.open = open.has(p.id);
       const summary = document.createElement("summary");
       summary.append(text("strong", label(p)), text("span", (p.organization && p.name ? p.name + " · " : "") + (hasContractorActions ? "Незакрытых актов: " : "Замечаний: ") + visibleLinks.length));
-      const notes = document.createElement("dl");
-      const info = [["Организация", p.organization], ["Имя", p.name], ["Телефон", p.phone], ["Эл. почта", p.email],
-        ["Внутренний комментарий", p.comment], [hasContractorActions ? "Незакрытые акты" : "Замечания", visibleLinks.join(", ")]];
-      for (const [name, value] of info) {
-        if (value) notes.append(text("dt", name), text("dd", value));
+      const contact = [["Имя", p.name], ["Телефон", p.phone], ["Эл. почта", p.email]];
+      const notes = notesList([["Организация", p.organization], ...(groupContact ? [] : contact),
+        ["Внутренний комментарий", p.comment], [hasContractorActions ? "Незакрытые акты" : "Замечания", visibleLinks.join(", ")]]);
+      details.append(summary, notes);
+      if (groupContact) {
+        const contacts = notesList(contact);
+        if (contacts.childElementCount) {
+          const group = document.createElement("section");
+          group.className = "remark-contact";
+          group.append(text("h3", "Контактное лицо"), contacts);
+          details.append(group);
+        }
       }
       const actions = document.createElement("div");
       actions.className = "toolbar";
@@ -212,7 +228,7 @@ const RemarksUI = (() => {
         }
       }));
       if (hasContractorActions) actions.append(RemarkRdtUI.personActions(p, visibleLinks));
-      details.append(summary, notes, actions);
+      details.append(actions);
       if (typeof RemarkRdtUI !== "undefined") details.append(RemarkRdtUI.responsibleSettings(p));
       cards.append(details);
     }

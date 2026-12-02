@@ -36,3 +36,10 @@
 .rdt-status.bad, .rdt-settings form > p.bad { color: var(--bad); }
 
 .rdt-fields > .rdt-mail-footer { grid-column: 1 / -1; }
+
+#respContactFields {
+  min-width: 0; margin: 0 0 .55rem; padding: .45rem .7rem .1rem;
+  border: 1px solid var(--line); border-radius: 8px;
+}
+#respContactFields legend { padding: 0 .3rem; }
+.remark-contact h3 { margin: .65rem 0 .25rem; font-size: 14px; }

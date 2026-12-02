@@ -214,12 +214,29 @@ const RemarkRdtUI = (() => {
     }
   }
 
+  async function canSend(folder, person) {
+    if (!person?.id || !folder || folder !== dirHandle) return false;
+    try {
+      const {people, mail} = await RemarkRdtStore.settings(folder);
+      return folder === dirHandle && RemarkRdtMail.primaryRecipients(people[person.id] || {}, mail).length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   async function choosePrescription(folder, n, from) {
-    if (!RemarksStore.forNumber(n)?.email?.trim() || folder !== dirHandle || (dialog.open && current !== from)) return;
+    const person = RemarksStore.forNumber(n);
+    if (!person || folder !== dirHandle || (dialog.open && current !== from)) return;
     const ctx = show("Отправить · №" + n, "Ищем предписания…");
     try {
-      const rows = (await RemarkRdtStore.registry(folder)).remarks;
+      const [{remarks: rows}, eligible] = await Promise.all([
+        RemarkRdtStore.registry(folder), canSend(folder, person)
+      ]);
       if (!alive(ctx, folder)) return;
+      if (!eligible || RemarksStore.forNumber(n)?.id !== person.id) {
+        setStatus(status, "Проверьте ответственного и адресатов письма для этого замечания.", true);
+        return;
+      }
       const files = Object.entries(rows[n]?.files || {});
       if (files.length === 1) return preview("mail", n, folder, files[0][0], ctx);
       if (!files.length) {
@@ -245,14 +262,25 @@ const RemarkRdtUI = (() => {
       menu.open = false;
       showHistory(folder, {person});
     }));
-    if (person.email.trim()) options.prepend(button("Отправить", () => {
+    const send = button("Отправить", () => {
       menu.open = false;
       if (numbers.length === 1) return choosePrescription(folder, numbers[0]);
       if (folder !== dirHandle || dialog.open) return;
       const ctx = show("Отправить · " + RemarksStore.label(person),
         numbers.length ? "Выберите замечание." : "У ответственного нет незакрытых актов.");
       for (const n of numbers) content.append(button("Замечание №" + n, () => choosePrescription(folder, n, ctx)));
-    }));
+    });
+    send.hidden = true;
+    options.prepend(send);
+    let generation = 0;
+    menu.addEventListener("toggle", async event => {
+      if (event.target !== menu) return;
+      const opened = ++generation;
+      send.hidden = true;
+      if (!menu.open) return;
+      const eligible = await canSend(folder, person);
+      if (generation === opened && menu.open) send.hidden = !eligible;
+    });
     menu.append(summary, options);
     return menu;
   }
@@ -294,7 +322,7 @@ const RemarkRdtUI = (() => {
         if (!stillOpen()) return;
         const form = node("form");
         form.className = "rdt-fields";
-        formFields(form, RemarkRdtMail.personFields, RemarkRdtMail.message(n, person, own, settings.mail));
+        formFields(form, RemarkRdtMail.personFields, RemarkRdtMail.message(n, own, settings.mail));
         if (settings.mail.footer?.trim()) {
           const footer = input(RemarkRdtMail.footerField, settings.mail.footer);
           footer.className = "rdt-mail-footer";
@@ -314,10 +342,16 @@ const RemarkRdtUI = (() => {
         send.className = "primary";
         const download = button("Скачать предписание подрядчику", () => downloadFile(blob, attachment.filename));
         actions.append(download);
-        if (person.email?.trim()) actions.append(send);
+        if (person.id) {
+          const to = form.elements.namedItem("to");
+          const refreshSend = () => { send.hidden = !RemarkRdtMail.recipients({to: to.value}).to.length; };
+          to.addEventListener("input", refreshSend);
+          refreshSend();
+          actions.append(send);
+        }
         form.onsubmit = async event => {
           event.preventDefault();
-          if (!stillOpen() || sending || send.disabled || !person.email?.trim()) return;
+          if (!stillOpen() || sending || send.disabled || send.hidden || !person.id) return;
           const mail = formValues(form);
           if (!mail.subject || !mail.to) {
             setStatus(status, "Заполните тему и хотя бы одного адресата.", true);
@@ -438,5 +472,5 @@ const RemarkRdtUI = (() => {
     render();
   }
 
-  return {responsibleSettings, workspace, mount, preview, choosePrescription, showHistory, personActions};
+  return {responsibleSettings, workspace, mount, preview, canSend, choosePrescription, showHistory, personActions};
 })();

@@ -53,7 +53,8 @@ def run(chromium, origin, profile):
     assert moved["Фото/129_2.jpg"] == before["129_2.jpg"]
     assert "129_2.jpg" not in moved and moved["реклама.png"] == before["реклама.png"]
 
-    person_id = add(page, organization="Тестовый подрядчик", email="person@example.com")
+    person_id = add(page, organization="Тестовый подрядчик", name="Контактный инженер",
+                    phone="+7 900 111-22-33", email="person@example.com")
     another = add(page, organization="Другая организация")
     choose(page, row(page, 126), "подрядчик")
     choose(page, row(page, 129), "подрядчик")
@@ -62,15 +63,34 @@ def run(chromium, origin, profile):
         "schemaVersion": 1, "mail": {}, "common": {"aosr": "on"},
         "people": {
             person_id: {"signerName": "Прежний подписант", "signerTitle": "Руководитель", "executor": "Исполнитель работ"},
-            another: {"signerName": "Другой прежний подписант"},
+            another: {"signerName": "Другой прежний подписант", "cc": "copy-only@example.com"},
         },
     }, ensure_ascii=False))
+    trigger = page.locator('tr[data-remark="126"] [data-remark-menu]')
+    other_trigger = page.locator('tr[data-remark="130"] [data-remark-menu]')
+    send_menu = page.locator("#remark-row-send")
+    for menu_trigger in (trigger, other_trigger):
+        menu_trigger.click()
+        expect(page.locator("#remark-row-menu")).to_be_visible()
+        expect(send_menu).to_be_hidden()
+        page.keyboard.press("Escape")
+        expect(page.locator("#remark-row-menu")).to_be_hidden()
+
     expect(page.locator("#remark-open-count")).to_have_text("Незакрытые акты · 3")
     page.locator("#respFilter").select_option(person_id)
     expect(page.locator("#remark-open-count")).to_have_text("Незакрытые акты · 2")
     card = page.locator(f'#respCards > details[data-person="{person_id}"]')
     other_card = page.locator(f'#respCards > details[data-person="{another}"]')
     card.locator(":scope > summary").click()
+    contact = card.locator(".remark-contact")
+    expect(contact.get_by_role("heading", name="Контактное лицо")).to_be_visible()
+    for value in ("Контактный инженер", "+7 900 111-22-33", "person@example.com"):
+        expect(contact).to_contain_text(value)
+    card.get_by_role("button", name="Редактировать").click()
+    editor = page.locator("#respEditor")
+    contact_fields = editor.get_by_role("group", name="Контактное лицо")
+    expect(contact_fields.locator('[name="email"]')).to_have_value("person@example.com")
+    editor.locator("[data-close]").click()
     own = card.locator(".rdt-settings")
     own.locator("summary").click()
     expect(own.locator('[name="aosr"]')).to_be_checked()
@@ -83,6 +103,9 @@ def run(chromium, origin, profile):
         own.locator(f'[name="{name}"]').fill(value)
     own.get_by_role("button", name="Сохранить настройки").click()
     expect(own.get_by_role("status")).to_have_text("Сохранено.")
+    trigger.click()
+    expect(send_menu).to_be_visible()
+    page.keyboard.press("Escape")
     common = page.locator("#remark-rdt-common-details")
     common.locator("summary").click()
     expect(common.locator('[name="aosr"]')).to_have_count(0)
@@ -127,7 +150,7 @@ def run(chromium, origin, profile):
     expect(page.locator("#registryStatus")).to_contain_text("Добавлено предписаний: 1.")
     expect(page.locator("#remark-open-count")).to_have_text("Незакрытые акты · 1")
     expect(card.locator(":scope > summary")).to_contain_text("Незакрытых актов: 1")
-    expect(card.locator("dl")).not_to_contain_text("129")
+    expect(card.locator(":scope > dl")).not_to_contain_text("129")
     storage = snapshot(page)
     keys = [name for name in storage if name.startswith("Предписания/126_")]
     assert len(keys) == 1 and base64.b64decode(storage[keys[0]]) == data
@@ -149,7 +172,7 @@ def run(chromium, origin, profile):
     preview.get_by_role("button", name="Закрыть", exact=True).click()
 
     prescription.get_by_role("button", name="Предпросмотр письма и файла").click()
-    expect(preview.locator('[name="to"]')).to_have_value("ops@example.com\nperson@example.com\none@example.com\ntwo@example.com")
+    expect(preview.locator('[name="to"]')).to_have_value("ops@example.com\none@example.com\ntwo@example.com")
     expect(preview.locator('[name="cc"]')).to_have_value("audit@example.com\nthree@example.com\nfour@example.com")
     expect(preview.locator('[name="subject"]')).to_have_value("Предписание №126")
 
@@ -187,13 +210,15 @@ def run(chromium, origin, profile):
     other_card.locator(".rdt-settings summary").click()
     expect(other_card.locator('[name="aosr"]')).to_be_checked()
 
-    unassigned = page.locator('tr[data-remark="130"] [data-remark-menu]')
-    unassigned.click()
-    expect(page.locator("#remark-row-send")).to_be_hidden()
+    other_trigger.click()
+    expect(send_menu).to_be_visible()
     page.keyboard.press("Escape")
-    trigger = page.locator('tr[data-remark="126"] [data-remark-menu]')
+    other_actions = other_card.locator(".rdt-person-menu")
+    other_actions.locator("summary").click()
+    expect(other_actions.get_by_role("button", name="Отправить", exact=True)).to_be_visible()
+    other_actions.locator("summary").click()
     trigger.click()
-    page.locator("#remark-row-send").click()
+    send_menu.click()
     read_document(False)
 
     submitted = []
@@ -212,13 +237,19 @@ def run(chromium, origin, profile):
     expect(footer_preview).to_have_value(footer)
     expect(footer_preview).not_to_be_editable()
     preview.locator('[name="body"]').fill("Уточнённый текст письма.")
+    to = preview.locator('[name="to"]')
+    original_recipients = to.input_value()
+    to.fill("")
+    expect(preview.get_by_role("button", name="Отправить письмо")).to_be_hidden()
+    to.fill(original_recipients)
     preview.get_by_role("button", name="Отправить письмо").click()
     expect(preview.get_by_role("status")).to_have_text("Письмо принято сервером SMTP.")
     assert len(submitted) == 1 and submitted[0][0] == "z" * 43
     assert b"%PDF-" in submitted[0][1] and b"synthetic-secret" in submitted[0][1] and b"smtp.mail.ru" in submitted[0][1]
     assert submitted[0][2]["body"] == "Уточнённый текст письма.\n\n" + footer
+    assert submitted[0][2]["to"] == ["ops@example.com", "one@example.com", "two@example.com"]
     history = read(page, "история-отправок.json")
-    assert "synthetic-secret" not in history and "person@example.com" in history
+    assert "synthetic-secret" not in history and "person@example.com" not in history and "one@example.com" in history
     close_preview.click()
 
     page.reload()
@@ -232,15 +263,16 @@ def run(chromium, origin, profile):
     expect(preview.locator("li")).to_contain_text("Предписание №126")
     assert not errors and not requests, (errors, requests)
 
-    page.goto(origin + "sborka-v2.18.html")
+    page.goto(origin + "sborka-v2.19.html")
     expect(page.locator('tr[data-remark="126"] .remark-photo-tile')).to_have_count(2)
     expect(page.locator("#remark-rdt-mail")).to_be_visible()
-    expect(page.locator("#remark-rdt-common")).to_have_attribute("aria-label", "Общее")
-    page.locator("#remark-rdt-common-details summary").click()
-    expect(page.locator('#remark-rdt-common [name="aosr"]')).to_be_checked()
+    expect(page.locator("#remark-rdt-common")).to_have_attribute("aria-label", "Общие настройки писем")
+    expect(page.locator("#respContactFields")).to_have_count(0)
+    trigger.click()
+    expect(send_menu).to_be_visible()
     assert not errors, errors
     ctx.close()
-    print("PASS: photo migration, filtered counts, original prescription pages, shared signature, per-person АОСР, fixed mail footer and persisted history")
+    print("PASS: photo migration, filtered counts, original prescription pages, contact grouping, independent recipients, mail footer and persisted history")
 
 
 if __name__ == "__main__":
