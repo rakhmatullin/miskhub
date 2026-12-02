@@ -11,19 +11,10 @@ import {
   parseList,
   peoplePhrase,
   todayISO,
-} from "./ttr-core.js?v=16";
+} from "./ttr-core.js?v=17";
 
 const REPO = "rakhmatullin/miskhub";
 const TOKEN_KEY = "miskhub.githubToken";
-const WEEK = [
-  [1, "Пн"],
-  [2, "Вт"],
-  [3, "Ср"],
-  [4, "Чт"],
-  [5, "Пт"],
-  [6, "Сб"],
-  [0, "Вс"],
-];
 
 const $ = (id) => document.getElementById(id);
 let saved = null;
@@ -49,19 +40,16 @@ function utf8ToB64(str) {
   return btoa(bin);
 }
 
-function selectedDays() {
-  return [...document.querySelectorAll("#days button.on")].map((b) => Number(b.dataset.d));
-}
-
 function readMail() {
+  const prev = saved?.mail || {};
   return {
     enabled: $("enabled").checked,
     from: $("from").value,
     fromName: $("from-name").value,
     smtpHost: $("smtp").value,
-    smtpPort: $("port").value,
-    sendTime: $("send-time").value,
-    weekdays: selectedDays(),
+    smtpPort: prev.smtpPort ?? 465,
+    sendTime: prev.sendTime || "09:00",
+    weekdays: Array.isArray(prev.weekdays) && prev.weekdays.length ? prev.weekdays : [0, 1, 2, 3, 4, 5, 6],
     to: [],
     cc: [],
     subject: "",
@@ -105,12 +93,6 @@ function writeMail(settings) {
   $("from").value = s.mail.from;
   $("from-name").value = s.mail.fromName;
   $("smtp").value = s.mail.smtpHost;
-  $("port").value = s.mail.smtpPort;
-  $("send-time").value = s.mail.sendTime;
-  // recipients are per-act now
-  for (const btn of document.querySelectorAll("#days button")) {
-    btn.classList.toggle("on", s.mail.weekdays.includes(Number(btn.dataset.d)));
-  }
   writeLetterTemplate(s.letter);
 }
 
@@ -239,7 +221,7 @@ function statusText(day, numbers, iso) {
   if (day?.status === "sent") return "Отправлен " + (day.sentAt ? new Date(day.sentAt).toLocaleString("ru-RU") : "") + (day.to ? " → " + day.to.join(", ") : "");
   if (day?.status === "archive") return "Исходный акт, уже был. Сам повторно не уйдёт.";
   if (day?.status === "error") return "Не отправился: " + (day.error || "ошибка");
-  if (day?.status === "locked") return "Числа зафиксированы. Письмо уйдёт в заданное время.";
+  if (day?.status === "locked") return "Числа зафиксированы. Письмо уйдёт, когда сработает автоматизация — если разрешена отправка.";
   return "Дата зафиксирована.";
 }
 
@@ -421,16 +403,6 @@ function renderLog() {
   $("log").innerHTML = head + rows.join("");
 }
 
-function buildDays() {
-  $("days").innerHTML = WEEK.map(([d, name]) => `<button type="button" data-d="${d}">${name}</button>`).join("");
-  $("days").addEventListener("click", (event) => {
-    const btn = event.target.closest("button");
-    if (!btn) return;
-    btn.classList.toggle("on");
-    if (!selectedDays().length) btn.classList.add("on");
-  });
-}
-
 function objectRowHtml(obj, idx) {
   const o = obj || { number: String(idx + 1), name: "Объект " + (idx + 1), ranges: { workers: {min:13,max:15}, itr:{min:4,max:5}, tech:{min:4,max:5} } };
   return `
@@ -608,7 +580,7 @@ async function saveSettings() {
   }
   const settings = readForm();
   if (settings.mail.enabled && settings.acts.some(a => !a.to.length)) {
-    msg("Включена автоотправка, но у какой-то фиксации нет адресатов. Укажи их в карточке.", "bad");
+    msg("Отправка разрешена, но у какой-то фиксации нет адресатов. Укажи их в карточке или выключи переключатель.", "bad");
     return false;
   }
   if (settings.mail.enabled && !settings.mail.from) {
@@ -617,7 +589,7 @@ async function saveSettings() {
   }
   const password = $("password").value;
   if (settings.mail.enabled && secretKnown === false && !password) {
-    msg("Для ежедневной отправки нужен пароль Mail.ru. В репозиторий он не попадёт.", "bad");
+    msg("Для автоматической отправки нужен пароль Mail.ru. В репозиторий он не попадёт.", "bad");
     return false;
   }
   msg("Сохраняю настройки…", "info");
@@ -1108,7 +1080,6 @@ async function checkSecret() {
 }
 
 async function init() {
-  buildDays();
   $("token").value = token();
   const rawSettings = await loadJson("data/ttr/settings.json");
   saved = normalizeSettings(rawSettings);
@@ -1122,6 +1093,16 @@ async function init() {
 
   $("add-act").addEventListener("click", () => addAct());
   $("save").addEventListener("click", () => saveSettings().catch((err) => msg(err.message, "bad")));
+  $("enabled").addEventListener("change", async () => {
+    const want = $("enabled").checked;
+    try {
+      const ok = await saveSettings();
+      if (ok === false) $("enabled").checked = !want;
+    } catch (err) {
+      $("enabled").checked = saved ? Boolean(saved.mail.enabled) : !want;
+      msg(err.message, "bad");
+    }
+  });
   $("save-token").addEventListener("click", () => {
     const value = $("token").value.trim();
     if (value) localStorage.setItem(TOKEN_KEY, value);

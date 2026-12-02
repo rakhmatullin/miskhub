@@ -129,7 +129,7 @@
     }
   </style>
 </head>
-<body data-page="ttr" data-version="2.10">
+<body data-page="ttr" data-version="2.11">
   <div class="bg"></div>
   <header class="top">
     <a class="brand" href="./index.html"><span>MiskHub</span></a>
@@ -137,7 +137,7 @@
   <main>
     <section class="hero">
       <p class="kicker">Каждый день · текст · почта Mail.ru</p>
-      <h1>Фиксация ТТР <span class="ver">v2.10</span></h1>
+      <h1>Фиксация ТТР <span class="ver">v2.11</span></h1>
       <p class="lead">Утреннее письмо уходит само. Отдельное можно собрать на любые даты, поправить и отправить своим адресатам. На каждое число пишется, сколько человек суммарно.</p>
     </section>
     <div id="msg"></div>
@@ -149,17 +149,12 @@
         </div>
       </section>
       <section class="panel">
-        <h2>Отправитель и расписание</h2>
-        <p class="hint">Общие: отправитель, время и дни. Адресаты задаются отдельно в каждой фиксации.</p>
+        <h2>Отправитель</h2>
+        <p class="hint">Адресаты задаются в каждой фиксации. Когда писать — решает автоматизация.</p>
         <div class="switch">
-          <div><b>Автоотправка</b><div class="hint">В выбранные дни недели, после указанного времени. Один раз за дату для каждой фиксации.</div></div>
+          <div><b>Разрешить отправку</b><div class="hint">Ограничитель. Если выключен, автоматизация всё равно сработает, но письмо не уйдёт. «Отправить сейчас» и черновик этим не блокируются.</div></div>
           <input id="enabled" type="checkbox" />
         </div>
-        <div class="row2">
-          <label class="field">Время, МСК<input id="send-time" type="time" /></label>
-          <label class="field">Порт SMTP<input id="port" type="number" /></label>
-        </div>
-        <div class="field">Дни<div class="days" id="days"></div></div>
         <label class="field">От кого, ящик Mail.ru<input id="from" type="email" autocomplete="off" placeholder="name@mis-k.ru" /></label>
         <label class="field">Имя отправителя<input id="from-name" type="text" /></label>
         <label class="field">Сервер<input id="smtp" type="text" /></label>
@@ -188,7 +183,7 @@
       <section class="panel">
         <p class="step-no">Шаг 1</p>
         <h2>Что включить</h2>
-        <p class="hint">Любые фиксации и даты. Утренняя автоотправка от этого не меняется.</p>
+        <p class="hint">Любые фиксации и даты. Ежедневная автоматизация от этого не меняется — её останавливает переключатель «Разрешить отправку».</p>
         <div class="field">Фиксации
           <div id="letter-acts" class="checks"></div>
         </div>
@@ -306,7 +301,7 @@ www.mis-k.ru</textarea>
     <span><a href="./index.html">Граф</a> · <a href="./sborka.html">Сборка актов</a> · <a href="./sverka-vesov.html">Сверка весов</a></span>
     <a href="https://github.com/rakhmatullin/miskhub/tree/main/data/ttr">data/ttr</a>
   </footer>
-  <script type="module" src="./ttr-app.js?v=16"></script>
+  <script type="module" src="./ttr-app.js?v=17"></script>
   <script src="./hub-nav.js?v=13"></script>
 </body>
 </html>

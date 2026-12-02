@@ -8,18 +8,14 @@ import {
   ensureJournal,
   filenameFor,
   isoToRu,
-  minutesOf,
-  moscowMinutesNow,
   normalizeSettings,
   summaryText,
   todayISO,
-  weekdayIndex,
 } from "../../ttr-core.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const settingsPath = path.join(root, "data/ttr/settings.json");
 const journalPath = path.join(root, "data/ttr/journal.json");
-const WEEK = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 
 function readJson(file, fallback) {
   try {
@@ -173,16 +169,7 @@ async function sendOne(act, dayIso) {
 
   if (mode === "auto") {
     if (!settings.mail.enabled) {
-      console.log("skip: автоотправка выключена");
-      return;
-    }
-    const wd = weekdayIndex(dayIso);
-    if (!settings.mail.weekdays.includes(wd)) {
-      console.log(`skip ${dayIso}: ${WEEK[wd]} не в расписании`);
-      return;
-    }
-    if (moscowMinutesNow() < minutesOf(settings.mail.sendTime)) {
-      console.log(`skip: ещё рано, отправка с ${settings.mail.sendTime} МСК`);
+      console.log("skip: отправка выключена в инструменте");
       return;
     }
     if (day.status === "error" && (day.attempts || 0) >= 4) {
