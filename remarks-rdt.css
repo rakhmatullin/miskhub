@@ -34,3 +34,5 @@
 .rdt-person-menu button { display: block; }
 #remark-rdt-content > button { margin: .25rem; }
 .rdt-status.bad, .rdt-settings form > p.bad { color: var(--bad); }
+
+.rdt-fields > .rdt-mail-footer { grid-column: 1 / -1; }
