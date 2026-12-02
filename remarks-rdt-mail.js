@@ -25,9 +25,13 @@ const RemarkRdtMail = (() => {
     return unique(values.flatMap(value => String(value || "").split(/[;,\s]+/u).filter(Boolean)));
   }
 
-  function message(n, person, own, defaults) {
+  function primaryRecipients(own, defaults) {
+    return addresses(defaults.defaultTo, own.to);
+  }
+
+  function message(n, own, defaults) {
     const substitute = input => input.replace(/\{номер\}/gu, String(n));
-    const to = addresses(defaults.defaultTo, person.email, own.to);
+    const to = primaryRecipients(own, defaults);
     const cc = addresses(defaults.defaultCc, own.cc).filter(value => !to.some(address => address.toLowerCase() === value.toLowerCase()));
     return {
       to: to.join("\n"), cc: cc.join("\n"),
@@ -144,5 +148,5 @@ const RemarkRdtMail = (() => {
     return reply.rejected || [];
   }
 
-  return {fields, footerField, personFields, message, recipients, connection, credentials, saveCredentials, clearCredentials, send};
+  return {fields, footerField, personFields, message, primaryRecipients, recipients, connection, credentials, saveCredentials, clearCredentials, send};
 })();
