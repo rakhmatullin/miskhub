@@ -59,6 +59,7 @@ const RemarkRdtDocument = (() => {
   }
 
   const present = (value, label) => value || "[" + label + "]";
+  const numberValue = (value, label) => present(value?.trim().replace(/^№\s*/u, ""), label);
 
   async function create(n, draft, source) {
     const original = await PDFLib.PDFDocument.load(await source.arrayBuffer());
@@ -97,7 +98,7 @@ const RemarkRdtDocument = (() => {
       }
       y -= gap;
     }
-    function columns(a, b, {sizes = [9, 13], widths = [237, 193], x = [left, left + 302], gap = 16} = {}) {
+    function columns(a, b, {sizes = [9, 13], widths = [237, 193], gap = 16} = {}) {
       const rows = [a, b].map((text, i) => text ? pdfLines(text, style, sizes[i], widths[i]) : []);
       const lineOffsets = [0, 0];
       for (;;) {
@@ -109,7 +110,10 @@ const RemarkRdtDocument = (() => {
         }
         visible.forEach((lines, i) => {
           lines.forEach((line, j) => {
-            if (line) style.draw(page, line, {size: sizes[i], x: x[i], y: y - j * sizes[i] * 1.15});
+            if (!line) return;
+            const size = sizes[i];
+            const x = i === 0 ? left : width - right - style.measure(line, size);
+            style.draw(page, line, {size, x, y: y - j * size * 1.15});
           });
           lineOffsets[i] += lines.length;
         });
@@ -133,22 +137,26 @@ const RemarkRdtDocument = (() => {
     const object = present(draft.object, "объект");
     columns("Объект:\n" + object, present(draft.recipient, "адресат"));
     if (draft.greeting) write(draft.greeting, {center: true, gap: 11});
-    const contract = "от " + present(draft.contractDate, "дата контракта") + " № " + present(draft.contract, "номер контракта");
-    const prescription = "№ " + present(draft.number, "номер") + " от " + present(draft.date, "дата");
+    const contract = "от " + present(draft.contractDate, "дата контракта") + " №" + numberValue(draft.contract, "номер контракта");
+    const prescriptionNumberAndDate = numberValue(draft.number, "номер") + " от " + present(draft.date, "дата");
+    const prescription = "№ " + prescriptionNumberAndDate;
     write("АО «МИСК» в соответствии с Государственным контрактом " + contract +
       " является Генеральным подрядчиком на выполнение подрядных работ по строительству Объекта: " + object +
       " (далее – Объект).", {size: 12});
     write("В адрес АО «МИСК» поступило Предписание от " + present(draft.issuer, "кем выдано") +
       " " + prescription + " о выявленных нарушениях при производстве строительных работ.");
     write("Прошу Вас в срок до " + present(draft.deadline, "срок устранения") + " устранить нарушения, указанные в предписании " +
-      prescription + ", и предоставить информацию о проделанной работе с фотоотчетом.");
+      "№" + prescriptionNumberAndDate + ", и предоставить информацию о проделанной работе с фотоотчетом.");
     if (draft.aosr) write("Также прошу обратить внимание, что неснятые в срок замечания являются причиной отказа " +
       "в подписании АОСР на выполненные объемы работ и поводом для выставления штрафных санкций со стороны генерального подрядчика.");
     if (draft.closing) write(draft.closing);
     if (y < 96) newPage();
     write("Приложение:\nПредписание " + prescription + " - " + original.getPageCount() + " л.", {gap: 19});
     columns(draft.signerTitle, draft.signerName, {sizes: [13, 13], gap: 13});
-    if (draft.executor || draft.executorPhone) write([draft.executor, draft.executorPhone].filter(Boolean).join("\n"), {size: 9});
+    const executor = draft.executor?.trim().replace(/^Исп\.\s*:\s*/iu, "");
+    if (executor || draft.executorPhone) {
+      write([executor && "Исп.: " + executor, draft.executorPhone].filter(Boolean).join("\n"), {size: 9});
+    }
 
     await Promise.all([style.finish(), headerSans.finish(), headerBold.finish()]);
     for (const sheet of await pdf.copyPages(original, original.getPageIndices())) pdf.addPage(sheet);

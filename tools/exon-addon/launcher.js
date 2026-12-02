@@ -23,7 +23,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
 });
 
 chrome.runtime.onConnectExternal.addListener(port => {
-  const withPrescriptions = ["sborka.html", "sborka-v2.17.html", "sborka-v2.18.html", "sborka-v2.19.html", "sborka-v2.20.html"]
+  const withPrescriptions = ["sborka.html", "sborka-v2.17.html", "sborka-v2.18.html", "sborka-v2.19.html", "sborka-v2.20.html", "sborka-v2.21.html"]
     .some(page => fromHub(port.sender, page));
   const withAttachments = withPrescriptions ||
     ["sborka-v2.14.html", "sborka-v2.15.html", "sborka-v2.16.html"].some(page => fromHub(port.sender, page));

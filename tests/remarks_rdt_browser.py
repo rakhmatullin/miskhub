@@ -2,6 +2,7 @@
 import base64
 import functools
 import json
+import re
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
@@ -116,7 +117,7 @@ def run(chromium, origin, profile):
             common.previousElementSibling.id === 'respDirectory' &&
             common.nextElementSibling.id === 'remark-rdt-mail';
     }""")
-    for name, value in {"object": "Общий объект", "contract": "123-ТЕСТ",
+    for name, value in {"object": "Общий объект", "contract": "№ 123-ТЕСТ",
                         "contractDate": "01.01.2026", "issuer": "Общий надзор",
                         "signerName": "Общий подписант", "executorPhone": "+7 900 000-00-00"}.items():
         common.locator(f'[name="{name}"]').fill(value)
@@ -182,14 +183,18 @@ def run(chromium, origin, profile):
         with fitz.open(generated.value.path()) as pdf, fitz.open(stream=data) as original:
             assert pdf.page_count == 3
             text = pdf[0].get_text()
-            for token in ("Руководителю работ", "И. И. Примерову", "123-ТЕСТ", "Общий объект",
-                          "Общий подписант", "Исполнитель работ", "+7 900 000-00-00",
+            for token in ("Руководителю работ", "И. И. Примерову", "№123-ТЕСТ", "Общий объект",
+                          "Общий подписант", "Исп.: Исполнитель работ", "+7 900 000-00-00",
                           "888", "02.12.2026", "28.11.2026", "Общий надзор",
                           "МОСКОВСКАЯ ИНЖЕНЕРНО-СТРОИТЕЛЬНАЯ КОМПАНИЯ"):
                 assert token in text, (token, text)
+            assert re.search(r"указанные в предписании\s+№888\s+от", text), text
             assert ("АОСР" in text) == aosr
-            colors = {span["color"] for block in pdf[0].get_text("dict")["blocks"]
-                      for line in block.get("lines", []) for span in line["spans"]}
+            lines = [line for block in pdf[0].get_text("dict")["blocks"] for line in block.get("lines", [])]
+            colors = {span["color"] for line in lines for span in line["spans"]}
+            right_edges = {"".join(span["text"] for span in line["spans"]).strip(): line["bbox"][2] for line in lines}
+            for label in ("Руководителю работ", "Тестовый подрядчик", "И. И. Примерову", "Общий подписант"):
+                assert abs(right_edges[label] - (pdf[0].rect.width - 49.6)) < 1, (label, right_edges[label])
             assert {0xC00000, 0x003399}.issubset(colors)
             assert len(pdf[0].get_image_info()) == 1
             for i in range(original.page_count):
@@ -271,7 +276,7 @@ def run(chromium, origin, profile):
     expect(send_menu).to_be_visible()
     assert not errors, errors
     ctx.close()
-    print("PASS: photo migration, filtered counts, original prescription pages, contact grouping, independent recipients, mail footer and persisted history")
+    print("PASS: photo migration, filtered counts, original prescription pages, letter alignment, joined numbers, mail footer and persisted history")
 
 
 if __name__ == "__main__":
