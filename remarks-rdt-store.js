@@ -71,21 +71,22 @@ const RemarkRdtStore = (() => {
     });
   }
 
-  async function settings(folder) {
-    const data = await read(folder, settingsFile);
-    if (!data.common) {
-      // Use a prior value as the shared default only when it was consistent.
-      data.common = {};
-      for (const key of ["object", "contract", "contractDate", "issuer"]) {
-        const values = new Set(Object.values(data.people).map(person =>
-          person[key] || (key === "object" ? person.location : "")).filter(Boolean));
-        if (values.size === 1) data.common[key] = [...values][0];
-      }
+  function withCommonSettings(data) {
+    const fields = ["signerTitle", "signerName", "executor", "executorPhone"];
+    if (!data.common) fields.push("object", "contract", "contractDate", "issuer");
+    data.common ??= {};
+    const people = Object.values(data.people);
+    // Preserve any individual legacy values when they are different.
+    for (const key of fields) {
+      if (Object.hasOwn(data.common, key)) continue;
+      const values = new Set(people.map(person => person[key] || (key === "object" ? person.location : "")).filter(Boolean));
+      if (values.size === 1) data.common[key] = values.values().next().value;
     }
     return data;
   }
+  const settings = async folder => withCommonSettings(await read(folder, settingsFile));
   const registry = folder => read(folder, registryFile);
-  const saveSettings = (folder, change) => edit(folder, settingsFile, change);
+  const saveSettings = (folder, change) => edit(folder, settingsFile, data => change(withCommonSettings(data)));
   const history = async folder => (await read(folder, historyFile)).entries;
 
   async function beginDispatch(folder, details) {

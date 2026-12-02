@@ -4,16 +4,16 @@ const RemarkRdtDocument = (() => {
     ["contract", "Номер контракта"],
     ["contractDate", "Дата контракта", "ДД.ММ.ГГГГ"],
     ["issuer", "Кто выдал предписание"],
-    ["aosr", "Отказ подписания АОСР", "", "checkbox"]
-  ];
-  const fields = [
-    ["recipient", "Кому", "", true],
-    ["greeting", "Обращение"],
-    ["closing", "Дополнительный абзац", "", true],
     ["signerTitle", "Должность подписанта", "", true],
     ["signerName", "ФИО подписанта"],
     ["executor", "Исполнитель"],
     ["executorPhone", "Телефон исполнителя"]
+  ];
+  const fields = [
+    ["recipient", "Кому", "", true],
+    ["greeting", "Обращение"],
+    ["aosr", "Отказ подписания АОСР", "", "checkbox"],
+    ["closing", "Дополнительный абзац", "", true]
   ];
 
   function recipient(person, settings) {
@@ -50,7 +50,11 @@ const RemarkRdtDocument = (() => {
       number: named.number || prescription.number,
       date: named.date || prescription.date,
       deadline: remark.due || remark.deadline,
-      aosr: common.aosr !== "off"
+      signerTitle: common.signerTitle ?? settings.signerTitle,
+      signerName: common.signerName ?? settings.signerName,
+      executor: common.executor ?? settings.executor,
+      executorPhone: common.executorPhone ?? settings.executorPhone,
+      aosr: (settings.aosr ?? common.aosr) !== "off"
     };
   }
 

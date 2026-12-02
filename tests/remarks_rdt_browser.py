@@ -1,15 +1,18 @@
 """Exercise migration, the Exon prescription stream, contractor document preview and the local mail request."""
 import base64
 import functools
+import json
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
+from email import policy
+from email.parser import BytesParser
 
 import fitz
 from playwright.sync_api import expect, sync_playwright
 
 from remarks_attachments_browser import bitmap, put_bytes
-from remarks_browser import Handler, ROOT, add, choose, dump, read, row, snapshot, start
+from remarks_browser import Handler, ROOT, add, choose, dump, read, row, snapshot, start, write
 from remarks_exon_browser import BRIDGE, payload
 
 
@@ -51,17 +54,29 @@ def run(chromium, origin, profile):
     assert "129_2.jpg" not in moved and moved["реклама.png"] == before["реклама.png"]
 
     person_id = add(page, organization="Тестовый подрядчик", email="person@example.com")
+    another = add(page, organization="Другая организация")
     choose(page, row(page, 126), "подрядчик")
     choose(page, row(page, 129), "подрядчик")
+    choose(page, row(page, 130), "другая")
+    write(page, "настройки-рдт.json", json.dumps({
+        "schemaVersion": 1, "mail": {}, "common": {"aosr": "on"},
+        "people": {
+            person_id: {"signerName": "Прежний подписант", "signerTitle": "Руководитель", "executor": "Исполнитель работ"},
+            another: {"signerName": "Другой прежний подписант"},
+        },
+    }, ensure_ascii=False))
     expect(page.locator("#remark-open-count")).to_have_text("Незакрытые акты · 3")
     page.locator("#respFilter").select_option(person_id)
     expect(page.locator("#remark-open-count")).to_have_text("Незакрытые акты · 2")
-    card = page.locator("#respCards > details")
+    card = page.locator(f'#respCards > details[data-person="{person_id}"]')
+    other_card = page.locator(f'#respCards > details[data-person="{another}"]')
     card.locator(":scope > summary").click()
     own = card.locator(".rdt-settings")
     own.locator("summary").click()
+    expect(own.locator('[name="aosr"]')).to_be_checked()
+    expect(own.locator('[name="signerName"]')).to_have_count(0)
     for name, value in {
-        "recipient": "Руководителю работ\nТестовый подрядчик\nИ. И. Примерову", "signerName": "Подписант",
+        "recipient": "Руководителю работ\nТестовый подрядчик\nИ. И. Примерову",
         "to": "one@example.com\ntwo@example.com", "cc": "three@example.com;four@example.com",
         "subject": "Предписание №{номер}", "body": "Материалы по №{номер}.",
     }.items():
@@ -70,18 +85,28 @@ def run(chromium, origin, profile):
     expect(own.get_by_role("status")).to_have_text("Сохранено.")
     common = page.locator("#remark-rdt-common-details")
     common.locator("summary").click()
-    expect(common.locator('[name="aosr"]')).to_be_checked()
+    expect(common.locator('[name="aosr"]')).to_have_count(0)
+    expect(common.locator('[name="signerTitle"]')).to_have_value("Руководитель")
+    expect(common.locator('[name="signerName"]')).to_have_value("")
+    assert page.evaluate("""() => {
+        const common = document.getElementById('remark-rdt-common');
+        return common.getAttribute('aria-label') === 'Общие настройки писем' &&
+            common.previousElementSibling.id === 'respDirectory' &&
+            common.nextElementSibling.id === 'remark-rdt-mail';
+    }""")
     for name, value in {"object": "Общий объект", "contract": "123-ТЕСТ",
-                        "contractDate": "01.01.2026", "issuer": "Общий надзор"}.items():
+                        "contractDate": "01.01.2026", "issuer": "Общий надзор",
+                        "signerName": "Общий подписант", "executorPhone": "+7 900 000-00-00"}.items():
         common.locator(f'[name="{name}"]').fill(value)
     common.get_by_role("button", name="Сохранить настройки").click()
     expect(common.get_by_role("status")).to_have_text("Сохранено.")
 
     mail = page.locator("#remark-rdt-mail-details")
     mail.locator("summary").click()
+    footer = "С уважением,\nСлужба производственного контроля"
     for name, value in {
         "email": "sender@mail.ru", "password": "synthetic-secret",
-        "defaultTo": "ops@example.com", "defaultCc": "audit@example.com;one@example.com",
+        "defaultTo": "ops@example.com", "defaultCc": "audit@example.com;one@example.com", "footer": footer,
     }.items():
         mail.locator(f'[name="{name}"]').fill(value)
     mail.get_by_role("button", name="Сохранить настройки").click()
@@ -136,7 +161,8 @@ def run(chromium, origin, profile):
             assert pdf.page_count == 3
             text = pdf[0].get_text()
             for token in ("Руководителю работ", "И. И. Примерову", "123-ТЕСТ", "Общий объект",
-                          "Подписант", "888", "02.12.2026", "28.11.2026", "Общий надзор",
+                          "Общий подписант", "Исполнитель работ", "+7 900 000-00-00",
+                          "888", "02.12.2026", "28.11.2026", "Общий надзор",
                           "МОСКОВСКАЯ ИНЖЕНЕРНО-СТРОИТЕЛЬНАЯ КОМПАНИЯ"):
                 assert token in text, (token, text)
             assert ("АОСР" in text) == aosr
@@ -152,10 +178,14 @@ def run(chromium, origin, profile):
     read_document(True)
     close_preview.click()
     details.get_by_role("button", name="Закрыть", exact=True).click()
-    common.locator("summary").click()
-    common.locator('[name="aosr"]').uncheck()
-    common.get_by_role("button", name="Сохранить настройки").click()
-    expect(common.get_by_role("status")).to_have_text("Сохранено.")
+    card.locator(":scope > summary").click()
+    own.locator("summary").click()
+    own.locator('[name="aosr"]').uncheck()
+    own.get_by_role("button", name="Сохранить настройки").click()
+    expect(own.get_by_role("status")).to_have_text("Сохранено.")
+    other_card.locator(":scope > summary").click()
+    other_card.locator(".rdt-settings summary").click()
+    expect(other_card.locator('[name="aosr"]')).to_be_checked()
 
     unassigned = page.locator('tr[data-remark="130"] [data-remark-menu]')
     unassigned.click()
@@ -169,14 +199,24 @@ def run(chromium, origin, profile):
     submitted = []
     def capture(route):
         request = route.request
-        submitted.append((request.headers["x-miskhub-mail"], request.post_data_buffer))
+        raw = request.post_data_buffer
+        multipart = BytesParser(policy=policy.default).parsebytes(
+            b"Content-Type: " + request.headers["content-type"].encode() + b"\r\n\r\n" + raw
+        )
+        envelope = next(part for part in multipart.iter_parts() if part.get_param("name", header="content-disposition") == "envelope")
+        submitted.append((request.headers["x-miskhub-mail"], raw, json.loads(envelope.get_payload(decode=True))))
         route.fulfill(json={"ok": True, "rejected": []})
     ctx.route("http://127.0.0.1:8765/session", lambda route: route.fulfill(json={"ok": True, "token": "z" * 43}))
     ctx.route("http://127.0.0.1:8765/send", capture)
+    footer_preview = preview.get_by_label("Постоянный текст в конце письма")
+    expect(footer_preview).to_have_value(footer)
+    expect(footer_preview).not_to_be_editable()
+    preview.locator('[name="body"]').fill("Уточнённый текст письма.")
     preview.get_by_role("button", name="Отправить письмо").click()
     expect(preview.get_by_role("status")).to_have_text("Письмо принято сервером SMTP.")
     assert len(submitted) == 1 and submitted[0][0] == "z" * 43
     assert b"%PDF-" in submitted[0][1] and b"synthetic-secret" in submitted[0][1] and b"smtp.mail.ru" in submitted[0][1]
+    assert submitted[0][2]["body"] == "Уточнённый текст письма.\n\n" + footer
     history = read(page, "история-отправок.json")
     assert "synthetic-secret" not in history and "person@example.com" in history
     close_preview.click()
@@ -192,13 +232,15 @@ def run(chromium, origin, profile):
     expect(preview.locator("li")).to_contain_text("Предписание №126")
     assert not errors and not requests, (errors, requests)
 
-    page.goto(origin + "sborka-v2.17.html")
+    page.goto(origin + "sborka-v2.18.html")
     expect(page.locator('tr[data-remark="126"] .remark-photo-tile')).to_have_count(2)
     expect(page.locator("#remark-rdt-mail")).to_be_visible()
-    expect(page.locator("#remark-rdt-common")).to_have_count(0)
+    expect(page.locator("#remark-rdt-common")).to_have_attribute("aria-label", "Общее")
+    page.locator("#remark-rdt-common-details summary").click()
+    expect(page.locator('#remark-rdt-common [name="aosr"]')).to_be_checked()
     assert not errors, errors
     ctx.close()
-    print("PASS: photo migration, filtered counts, original prescription pages, letterhead and АОСР, local sending and persisted history")
+    print("PASS: photo migration, filtered counts, original prescription pages, shared signature, per-person АОСР, fixed mail footer and persisted history")
 
 
 if __name__ == "__main__":

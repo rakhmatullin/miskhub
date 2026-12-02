@@ -32,7 +32,7 @@ const RemarkRdtUI = (() => {
     } else {
       field.value = value;
       if (placeholder) field.placeholder = placeholder;
-      if (multiline) field.rows = name === "body" ? 5 : name === "recipient" || name === "object" ? 3 : 2;
+      if (multiline) field.rows = name === "body" ? 5 : ["recipient", "object", "footer"].includes(name) ? 3 : 2;
       if (name === "password") field.type = "password";
       if (name === "email") field.type = "email";
     }
@@ -47,7 +47,7 @@ const RemarkRdtUI = (() => {
 
   function formValues(form) {
     const values = Object.fromEntries([...new FormData(form)].map(([key, value]) =>
-      [key, ["password", "body"].includes(key) ? value : value.trim()]));
+      [key, ["password", "body", "footer"].includes(key) ? value : value.trim()]));
     for (const box of form.querySelectorAll('input[type="checkbox"]')) values[box.name] = box.checked ? "on" : "off";
     return values;
   }
@@ -102,8 +102,9 @@ const RemarkRdtUI = (() => {
       prepared = true;
       settingsForm(panel, [...RemarkRdtDocument.fields, ...RemarkRdtMail.personFields],
         async () => {
-          const saved = (await RemarkRdtStore.settings(folder)).people[person.id] || {};
-          return {...saved, recipient: RemarkRdtDocument.recipient(person, saved)};
+          const {people, common} = await RemarkRdtStore.settings(folder);
+          const saved = people[person.id] || {};
+          return {...saved, recipient: RemarkRdtDocument.recipient(person, saved), aosr: saved.aosr ?? common.aosr};
         },
         values => RemarkRdtStore.saveSettings(folder, data => {
           data.people[person.id] = {...data.people[person.id], ...values};
@@ -133,7 +134,11 @@ const RemarkRdtUI = (() => {
     if (!event.target.open || !folder || host.children.length) return;
     settingsForm(host, RemarkRdtDocument.commonFields,
       async () => (await RemarkRdtStore.settings(folder)).common,
-      values => RemarkRdtStore.saveSettings(folder, data => { data.common = {...data.common, ...values}; }));
+      values => RemarkRdtStore.saveSettings(folder, data => {
+        for (const [key, value] of Object.entries(values)) {
+          if (value || Object.hasOwn(data.common, key)) data.common[key] = value;
+        }
+      }));
   };
 
   $("remark-rdt-mail-details").ontoggle = event => {
@@ -290,6 +295,14 @@ const RemarkRdtUI = (() => {
         const form = node("form");
         form.className = "rdt-fields";
         formFields(form, RemarkRdtMail.personFields, RemarkRdtMail.message(n, person, own, settings.mail));
+        if (settings.mail.footer?.trim()) {
+          const footer = input(RemarkRdtMail.footerField, settings.mail.footer);
+          footer.className = "rdt-mail-footer";
+          const textarea = footer.querySelector("textarea");
+          textarea.readOnly = true;
+          textarea.removeAttribute("name");
+          form.append(footer);
+        }
         const frame = node("iframe");
         frame.title = "Предписание подрядчику";
         const blob = new Blob([attachment.bytes], {type: "application/pdf"});

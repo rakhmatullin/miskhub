@@ -1,8 +1,10 @@
 const RemarkRdtMail = (() => {
   const relay = "http://127.0.0.1:8765";
+  const footerField = ["footer", "Постоянный текст в конце письма", "", true];
   const fields = [
     ["email", "Почта отправителя"], ["password", "Пароль"],
-    ["defaultTo", "Адресаты по умолчанию", "", true], ["defaultCc", "Копия по умолчанию", "", true]
+    ["defaultTo", "Адресаты по умолчанию", "", true], ["defaultCc", "Копия по умолчанию", "", true],
+    footerField
   ];
   const personFields = [
     ["to", "Адресаты письма", "", true], ["cc", "Копия", "", true],
@@ -129,8 +131,10 @@ const RemarkRdtMail = (() => {
     const {to, cc} = recipients(mail);
     if (!to.length) throw new Error("Укажите хотя бы одного адресата.");
     if (attachment.bytes.byteLength > 35 * 1024 * 1024) throw new Error("Вложение превышает 35 МБ.");
+    const footer = config.footer?.trim() ? config.footer : "";
+    const body = footer ? [mail.body.trimEnd(), footer].filter(Boolean).join("\n\n") : mail.body;
     const envelope = {...smtp, password: secret.password,
-      to, cc, subject: mail.subject, body: mail.body, filename: attachment.filename};
+      to, cc, subject: mail.subject, body, filename: attachment.filename};
     const form = new FormData();
     form.append("envelope", new Blob([JSON.stringify(envelope)], {type: "application/json"}));
     form.append("pdf", new Blob([attachment.bytes], {type: "application/pdf"}), "prescription.pdf");
@@ -140,5 +144,5 @@ const RemarkRdtMail = (() => {
     return reply.rejected || [];
   }
 
-  return {fields, personFields, message, recipients, connection, credentials, saveCredentials, clearCredentials, send};
+  return {fields, footerField, personFields, message, recipients, connection, credentials, saveCredentials, clearCredentials, send};
 })();
