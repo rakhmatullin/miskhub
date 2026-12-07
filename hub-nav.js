@@ -13,7 +13,7 @@
       return path.indexOf("/" + file) !== -1;
     }
     var isIndex = /\/index\.html$|\/$/.test(location.pathname);
-    var items = isIndex ? [["sborka.html", "Замечания"], ["sverka-vesov.html", "Сверка весов"], ["ttr.html", "Фиксация ТТР"], ["pdf-master.html", "PDF Master"], ["exon.html", "Экзон"]] : [];
+    var items = isIndex ? [["sborka.html", "Замечания"], ["sverka-vesov.html", "Сверка весов"], ["ttr.html", "Фиксация ТТР"], ["pdf-master.html", "PDF Master"], ["exon.html", "Экзон"], ["templates.html", "Шаблоны"]] : [];
     nav.innerHTML = items.map(function (it) {
       return '<a href="./' + it[0] + '"' + (on(it[0]) ? ' class="on"' : "") + ">" + it[1] + "</a>";
     }).join("");
@@ -55,6 +55,7 @@
     var nav = document.querySelector("header nav");
     if (!nav) return;
     addLink(nav, "pdf-master.html", "PDF Master");
+    addLink(nav, "templates.html", "Шаблоны");
     if (/\/index\.html$|\/$/.test(location.pathname)) {
       addLink(nav, "exon.html", "Экзон");
     }

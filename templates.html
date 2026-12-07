@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b14">
+  <title>Шаблоны — MISKHub</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg?v=6">
+  <link rel="stylesheet" href="./hub.css?v=8">
+  <link rel="stylesheet" href="./templates.css?v=1">
+  <script type="module" src="./templates.js?v=1"></script>
+</head>
+<body>
+  <div class="bg"></div>
+  <header class="top">
+    <a class="brand" href="./"><img src="./assets/favicon.svg?v=6" alt=""><span>MISKHub</span></a>
+    <nav aria-label="Инструменты"><a class="on" href="./templates.html" aria-current="page">Шаблоны</a></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <h1>Шаблоны</h1>
+      <p class="lead">Документы для повторного использования. Файлы и порядок списка сохраняются в выбранной папке на вашем компьютере.</p>
+    </section>
+    <section class="library" aria-label="Библиотека шаблонов">
+      <div class="library-toolbar">
+        <div class="folder-info">
+          <strong id="folder-name">Папка не выбрана</strong>
+          <span id="folder-count" hidden></span>
+        </div>
+        <div class="actions">
+          <button type="button" id="pick-folder">Выбрать папку</button>
+          <button type="button" id="reopen-folder" hidden>Открыть сохранённую папку</button>
+          <button type="button" class="primary" id="add-files" disabled>Добавить файлы</button>
+        </div>
+      </div>
+      <input type="file" id="uploads" multiple hidden>
+      <p role="status" id="library-status" hidden></p>
+      <div class="library-empty" id="library-empty">
+        <strong id="empty-heading">Откройте рабочую папку</strong>
+        <p id="empty-description">Подключите папку с шаблонами или выберите новую. Для работы с папкой откройте MISKHub в Chrome или Edge.</p>
+      </div>
+      <ol class="template-list" id="template-list" aria-label="Список документов"></ol>
+    </section>
+  </main>
+  <template id="template-row">
+    <li class="template-row">
+      <span class="file-extension" aria-hidden="true"></span>
+      <div class="template-name">
+        <button type="button" class="text-button file-title" data-action="view"></button>
+        <span class="file-name"></span>
+      </div>
+      <div class="actions">
+        <button type="button" data-action="download">Скачать</button>
+        <button type="button" data-action="edit">Редактировать</button>
+        <button type="button" data-action="rename">Переименовать</button>
+        <button type="button" data-action="up" title="Переместить выше">↑</button>
+        <button type="button" data-action="down" title="Переместить ниже">↓</button>
+        <button type="button" class="danger" data-action="delete">Удалить</button>
+      </div>
+    </li>
+  </template>
+  <dialog id="document-dialog" aria-labelledby="document-title">
+    <header class="dialog-header">
+      <h2 id="document-title"></h2>
+      <button type="button" id="close-dialog">Закрыть</button>
+    </header>
+    <p role="status" id="dialog-status" hidden></p>
+    <div id="preview" hidden></div>
+    <form id="document-form" hidden>
+      <label id="rename-field" hidden>Название
+        <input id="new-title" type="text" maxlength="160" autocomplete="off">
+      </label>
+      <label id="text-field" hidden>Содержимое
+        <textarea id="document-text" spellcheck="false"></textarea>
+      </label>
+      <div id="replace-field" hidden>
+        <p id="edit-instructions"></p>
+        <button type="button" id="download-edit">Скачать для редактирования</button>
+        <label id="replacement-field">Обновлённый файл
+          <input type="file" id="replacement">
+        </label>
+      </div>
+      <p id="delete-field" hidden>Файл будет удалён из рабочей папки.</p>
+      <footer class="dialog-footer">
+        <button type="button" id="cancel-edit">Отмена</button>
+        <button type="submit" class="primary" id="save-edit">Сохранить</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>
