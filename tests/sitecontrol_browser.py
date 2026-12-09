@@ -225,11 +225,35 @@ def local(browser, origin):
 
 
 def hub(browser, origin):
-    page = browser.new_page()
+    page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page.add_init_script("""
+      window.graphLabels = [];
+      const draw = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...params) {
+        window.graphLabels.push(text);
+        return draw.call(this, text, ...params);
+      };
+    """)
     page.goto(origin + "/miskhub/")
     expect(page.locator("canvas")).to_be_visible()
-    expect(page.get_by_role("link", name="SiteControl")).to_be_visible()
-    assert page.get_by_role("link", name="SiteControl").get_attribute("href") == "./sitecontrol/"
+    page.wait_for_function("graphLabels.includes('SiteControl') && graphLabels.includes('Замечания')")
+    version = page.get_by_role("navigation", name="Версия графа MISKHub")
+    expect(version.locator("[aria-current]")).to_have_text("v1.11")
+    version.get_by_role("link", name="v1.10").click()
+    expect(version.locator("[aria-current]")).to_have_text("v1.10")
+    page.wait_for_function("graphLabels.includes('Замечания')")
+    assert "SiteControl" not in page.evaluate("graphLabels")
+    version.get_by_role("link", name="v1.11").click()
+    link = page.get_by_role("link", name="SiteControl", exact=True)
+    expect(link).to_be_in_viewport(ratio=1)
+    assert link.get_attribute("href") == "./sitecontrol/"
+    assert link.evaluate("""a => {
+      const r = a.getBoundingClientRect();
+      return r.height >= 44 && a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }""")
+    link.click()
+    expect(page).to_have_url(origin + "/miskhub/sitecontrol/")
+    expect(page.get_by_role("button", name="Открыть демо")).to_be_visible()
     page.goto(origin + "/miskhub/sborka.html")
     expect(page.locator(".version-switch [aria-current]")).to_have_text("v2.22")
     expect(page.locator(".version-switch").get_by_role("link", name="v2.21")).to_be_visible()

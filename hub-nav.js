@@ -12,8 +12,13 @@
       if (file === "index.html") return /\/$/.test(path) || /\/index\.html$/.test(path) || /\/miskhub$/.test(path);
       return path.indexOf("/" + file) !== -1;
     }
-    var isIndex = /\/index\.html$|\/$/.test(location.pathname);
-    var items = isIndex ? [["sborka.html", "Замечания"], ["sverka-vesov.html", "Сверка весов"], ["ttr.html", "Фиксация ТТР"], ["pdf-master.html", "PDF Master"], ["exon.html", "Экзон"], ["templates.html", "Шаблоны"], ["sitecontrol/", "SiteControl"]] : [];
+    var isIndex = document.body?.dataset.graphPage || /\/index\.html$|\/$/.test(location.pathname);
+    var items = isIndex ? [["sborka.html", "Замечания"], ["sverka-vesov.html", "Сверка весов"], ["ttr.html", "Фиксация ТТР"], ["pdf-master.html", "PDF Master"], ["exon.html", "Экзон"], ["templates.html", "Шаблоны"]] : [];
+    if (isIndex) {
+      var siteControl = ["sitecontrol/", "SiteControl"];
+      if (document.body?.dataset.graphPage === "current") items.unshift(siteControl);
+      else items.push(siteControl);
+    }
     nav.innerHTML = items.map(function (it) {
       return '<a href="./' + it[0] + '"' + (on(it[0]) ? ' class="on"' : "") + ">" + it[1] + "</a>";
     }).join("");
@@ -37,7 +42,7 @@
 })();
 
 (function () {
-  function addLink(nav, file, label) {
+  function addLink(nav, file, label, first) {
     var route = file.replace(/\/$|\.html$/, "");
     var existing = Array.from(nav.querySelectorAll("a[href]")).some(function (link) {
       var segment = link.pathname.replace(/\/$/, "").split("/").pop();
@@ -49,16 +54,21 @@
     a.textContent = label;
     a.style.cssText = "flex:none;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;color:#9ec4ff;text-decoration:none;white-space:nowrap";
     if (location.pathname.endsWith("/" + file)) a.style.color = "#fff";
-    nav.appendChild(a);
+    if (first) {
+      a.style.cssText += ";display:inline-flex;align-items:center;min-height:44px;background:#1a3450;color:#e8f4ff";
+      nav.prepend(a);
+    } else {
+      nav.appendChild(a);
+    }
   }
   function ensure() {
     var nav = document.querySelector("header nav");
     if (!nav) return;
     addLink(nav, "pdf-master.html", "PDF Master");
     addLink(nav, "templates.html", "Шаблоны");
-    if (/\/index\.html$|\/$/.test(location.pathname)) {
+    if (document.body?.dataset.graphPage || /\/index\.html$|\/$/.test(location.pathname)) {
       addLink(nav, "exon.html", "Экзон");
-      addLink(nav, "sitecontrol/", "SiteControl");
+      addLink(nav, "sitecontrol/", "SiteControl", document.body?.dataset.graphPage === "current");
     }
   }
   var n = 0;

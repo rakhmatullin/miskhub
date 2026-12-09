@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#070b14" />
     <meta name="description" content="Инструменты инженера ПТО: сборка актов, сверка весов, ежедневная фиксация ТТР, PDF Master, Экзон, шаблоны, SiteControl." />
     <link rel="icon" type="image/svg+xml" href="/miskhub/assets/favicon.svg?v=6" />
-    <script type="module" crossorigin src="/miskhub/assets/main-B0uSOz_s.js?v=14"></script>
+    <script type="module" crossorigin src="/miskhub/assets/main-graph-v1.11.js"></script>
     <link rel="modulepreload" crossorigin href="/miskhub/assets/app-spxHeBi4.js?v=13">
     <link rel="modulepreload" crossorigin href="/miskhub/assets/preload-helper-8vhTeOtO.js?v=6">
     <link rel="stylesheet" crossorigin href="/miskhub/assets/app-DuK--N2i.css?v=6">
@@ -18,21 +18,28 @@
   aside.absolute.bottom-4.left-4 { display: none !important; }
 </style>
 </head>
-  <body>
+  <body data-graph-page="current">
     <div id="root"></div>
 
 <style>
   #graph-version {
-    position: fixed; top: 12px; right: 16px; z-index: 200; pointer-events: none;
-    font-size: 12px; color: #8ea0c0; opacity: 0.8;
+    position: fixed; bottom: max(8px, env(safe-area-inset-bottom)); right: 12px;
+    z-index: 200; display: flex; padding-inline: 5px;
+    border: 1px solid #45617e; border-radius: 999px;
+    background: #101c2c; color: #d7e5f7; font-size: 12px;
   }
-  @media (max-width: 640px) {
-    #graph-version { top: auto; bottom: 12px; }
+  #graph-version a, #graph-version span {
+    display: flex; align-items: center; padding-inline: 8px; min-height: 44px;
   }
+  #graph-version a { text-decoration: underline; }
+  #graph-version [aria-current] { color: #fff; font-weight: 700; }
 </style>
-<div id="graph-version">Версия 1.10</div>
+<nav id="graph-version" aria-label="Версия графа MISKHub">
+  <a href="./index-v1.10.html">v1.10</a>
+  <span aria-current="page">v1.11</span>
+</nav>
 
-    <script src="/miskhub/hub-nav.js?v=15"></script>
+    <script src="/miskhub/hub-nav.js?v=16"></script>
   
 
 
