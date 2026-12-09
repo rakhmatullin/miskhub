@@ -13,7 +13,7 @@
       return path.indexOf("/" + file) !== -1;
     }
     var isIndex = /\/index\.html$|\/$/.test(location.pathname);
-    var items = isIndex ? [["sborka.html", "Замечания"], ["sverka-vesov.html", "Сверка весов"], ["ttr.html", "Фиксация ТТР"], ["pdf-master.html", "PDF Master"], ["exon.html", "Экзон"], ["templates.html", "Шаблоны"]] : [];
+    var items = isIndex ? [["sborka.html", "Замечания"], ["sverka-vesov.html", "Сверка весов"], ["ttr.html", "Фиксация ТТР"], ["pdf-master.html", "PDF Master"], ["exon.html", "Экзон"], ["templates.html", "Шаблоны"], ["sitecontrol/", "SiteControl"]] : [];
     nav.innerHTML = items.map(function (it) {
       return '<a href="./' + it[0] + '"' + (on(it[0]) ? ' class="on"' : "") + ">" + it[1] + "</a>";
     }).join("");
@@ -38,7 +38,7 @@
 
 (function () {
   function addLink(nav, file, label) {
-    var route = file.replace(/\.html$/, "");
+    var route = file.replace(/\/$|\.html$/, "");
     var existing = Array.from(nav.querySelectorAll("a[href]")).some(function (link) {
       var segment = link.pathname.replace(/\/$/, "").split("/").pop();
       return segment === file || segment === route;
@@ -58,6 +58,7 @@
     addLink(nav, "templates.html", "Шаблоны");
     if (/\/index\.html$|\/$/.test(location.pathname)) {
       addLink(nav, "exon.html", "Экзон");
+      addLink(nav, "sitecontrol/", "SiteControl");
     }
   }
   var n = 0;
