@@ -1630,6 +1630,56 @@
           "messageId": "<60983806-015b-999b-0fea-38ff2fccc0b5@mis-k.ru>",
           "error": "",
           "attempts": 1
+        },
+        "2026-12-13": {
+          "objects": [
+            {
+              "number": "024-0210",
+              "name": "Этап 1.1.1 Участок от 7-ой Кожуховской улицы до Проектируемого проезда №35",
+              "workers": 5,
+              "itr": 3,
+              "tech": 3,
+              "sum": 11,
+              "locked": true,
+              "status": "sent",
+              "note": ""
+            },
+            {
+              "number": "026-0577",
+              "name": "Этап 1.1.2 ОРП со зданием конечной станции",
+              "workers": 7,
+              "itr": 2,
+              "tech": 3,
+              "sum": 12,
+              "locked": true,
+              "status": "sent",
+              "note": ""
+            }
+          ],
+          "workers": 12,
+          "itr": 5,
+          "tech": 6,
+          "sum": 23,
+          "locked": true,
+          "status": "sent",
+          "sentAt": "2026-12-13T07:10:20.164Z",
+          "to": [
+            "klimanov.dp@mis-k.ru",
+            "kiseleva.es@mis-k.ru",
+            "akimkina.na@mis-k.ru",
+            "rakhmatovrr1@str.mos.ru",
+            "rahmatullin.rr@mis-k.ru"
+          ],
+          "cc": [
+            "salihov.ru@mis-k.ru",
+            "agapov.aa@mis-k.ru",
+            "fatihov.az@mis-k.ru",
+            "frolov.va@mis-k.ru"
+          ],
+          "filename": "Фиксация ТТР 13.12.2026 — Люблинка",
+          "messageId": "<d4499b55-c588-f165-a270-efb0c2520f62@mis-k.ru>",
+          "error": "",
+          "attempts": 1
         }
       }
     }
