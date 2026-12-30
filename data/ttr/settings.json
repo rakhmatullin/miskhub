@@ -1,7 +1,7 @@
 {
   "version": 2,
   "mail": {
-    "enabled": true,
+    "enabled": false,
     "from": "rahmatullin.rr@mis-k.ru",
     "fromName": "Рахматуллин Ренат",
     "smtpHost": "smtp.mail.ru",
